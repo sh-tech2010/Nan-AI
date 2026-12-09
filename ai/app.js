@@ -2154,6 +2154,9 @@
     const apiCopyKeyBtn = document.getElementById('pt-api-copy-key-btn');
     const apiRegenKeyBtn = document.getElementById('pt-api-regen-key-btn');
     const apiCurlBtn = document.getElementById('pt-api-curl-btn');
+    const ngrokTokenInput = document.getElementById('pt-ngrok-token');
+    const ngrokDomainInput = document.getElementById('pt-ngrok-domain');
+    const ngrokSaveBtn = document.getElementById('pt-ngrok-save-btn');
     let diffPollTimer = null;
     const chatLlmSelect = document.getElementById('chat-llm-model');
     const composerLlmSelect = document.getElementById('composer-llm-model');
@@ -2260,6 +2263,15 @@
         try {
           const kd = await pytorchBridge.getApiKey();
           if (kd && kd.apiKey) apiKeyValEl.textContent = kd.apiKey;
+        } catch (_) {}
+      }
+      if (!isSharedChatOnly && ngrokDomainInput && typeof pytorchBridge.getNgrokConfig === 'function') {
+        try {
+          const nc = await pytorchBridge.getNgrokConfig();
+          if (nc && nc.domain && !ngrokDomainInput.value) ngrokDomainInput.value = nc.domain;
+          if (nc && nc.hasToken && ngrokTokenInput && !ngrokTokenInput.value) {
+            ngrokTokenInput.placeholder = 'Authtoken saved (enter new token to replace)';
+          }
         } catch (_) {}
       }
 
@@ -2631,6 +2643,30 @@
         navigator.clipboard.writeText(cmd).then(() => {
           if (msgEl) msgEl.textContent = 'Copied curl example to clipboard!';
         }).catch(() => {});
+      });
+    }
+
+    if (ngrokSaveBtn && pytorchBridge) {
+      ngrokSaveBtn.addEventListener('click', async () => {
+        const tok = ngrokTokenInput ? ngrokTokenInput.value.trim() : '';
+        const dom = ngrokDomainInput ? ngrokDomainInput.value.trim() : '';
+        ngrokSaveBtn.disabled = true;
+        ngrokSaveBtn.textContent = 'Starting ngrok...';
+        try {
+          await pytorchBridge.saveNgrokConfig(tok, dom);
+          const res = await pytorchBridge.startTunnel('ngrok');
+          if (res && res.url) {
+            if (msgEl) msgEl.textContent = `Permanent ngrok tunnel active: ${res.url}`;
+          } else {
+            if (msgEl) msgEl.textContent = res && res.error ? `ngrok error: ${res.error}` : 'ngrok saved.';
+          }
+          await refreshPyTorchView();
+        } catch (err) {
+          if (msgEl) msgEl.textContent = `ngrok failed: ${err.message}`;
+        } finally {
+          ngrokSaveBtn.disabled = false;
+          ngrokSaveBtn.textContent = 'Save & Start ngrok';
+        }
       });
     }
 

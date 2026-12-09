@@ -3,9 +3,11 @@ __pycache__/
 *.log
 ai/pytorch/.pt/
 ai/pytorch/checkpoints/nan_api_key.json
+ai/pytorch/checkpoints/ngrok_config.json
 ai/pytorch/checkpoints/*.pt
 ai/pytorch/outputs/
 ai/bin/cloudflared.exe
+ai/bin/ngrok.exe
 ai/android-app/.gradle/
 ai/android-app/app/build/
 ai/android-app/local.properties

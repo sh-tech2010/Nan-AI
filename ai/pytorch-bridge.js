@@ -488,10 +488,31 @@
       }
     }
 
-    async startTunnel() {
-      const res = await fetch('/api/launcher/tunnel/start', { method: 'POST' });
+    async startTunnel(provider = null) {
+      const res = await fetch('/api/launcher/tunnel/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(provider ? { provider } : {}),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to start tunnel');
+      return data;
+    }
+
+    async getNgrokConfig() {
+      const res = await fetch('/api/launcher/ngrok/config');
+      if (!res.ok) return null;
+      return res.json();
+    }
+
+    async saveNgrokConfig(authtoken, domain) {
+      const res = await fetch('/api/launcher/ngrok/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ authtoken, domain }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to save ngrok config');
       return data;
     }
 

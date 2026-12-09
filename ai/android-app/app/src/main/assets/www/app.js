@@ -192,7 +192,10 @@
     }
     try {
       const res = await fetch(`${base}/models`, {
-        headers: { Authorization: `Bearer ${key}` },
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'ngrok-skip-browser-warning': 'true',
+        },
       });
       if (!res.ok) {
         connDot.classList.remove('online');
@@ -255,6 +258,7 @@
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
+            'ngrok-skip-browser-warning': 'true',
           },
           body: JSON.stringify({ prompt: cleanImgPrompt, size: '512x512' }),
           signal: ctrl.signal,
@@ -279,6 +283,7 @@
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
+            'ngrok-skip-browser-warning': 'true',
           },
           body: JSON.stringify({
             model: selectedModel,

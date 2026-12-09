@@ -542,6 +542,12 @@
           <button type="button" class="btn-secondary" id="pt-remote-reset-btn" style="padding:6px 10px;">Use Local</button>
           <button type="button" class="btn-ghost" id="pt-copy-kaggle-btn" style="padding:6px 10px;">Copy Kaggle Script</button>
         </div>
+        <div class="faceswap-video-bar" id="pt-ngrok-bar" style="margin-top:8px;flex-wrap:wrap;gap:8px;">
+          <label for="pt-ngrok-token">🔗 Permanent Tunnel (ngrok):</label>
+          <input type="password" id="pt-ngrok-token" class="faceswap-select" style="flex:1;min-width:180px;" placeholder="ngrok Authtoken (from dashboard.ngrok.com)" />
+          <input type="text" id="pt-ngrok-domain" class="faceswap-select" style="flex:1;min-width:180px;" placeholder="Static Domain (e.g. your-name.ngrok-free.app)" />
+          <button type="button" class="btn-primary" id="pt-ngrok-save-btn" style="padding:6px 12px;">Save &amp; Start ngrok</button>
+        </div>
 
         <div class="train-stats">
           <div class="stat-card">
@@ -876,11 +882,11 @@
   <script src="neural-schema.js?v=4"></script>
   <script src="vision.js"></script>
   <script src="image-reader.js?v=14"></script>
-  <script src="pytorch-bridge.js?v=110"></script>
+  <script src="pytorch-bridge.js?v=112"></script>
   <script src="world-knowledge.js?v=5"></script>
   <script src="formulas-knowledge.js?v=13"></script>
   <script src="chapters-knowledge.js?v=7"></script>
   <script src="brain.js?v=106"></script>
-  <script src="app.js?v=111"></script>
+  <script src="app.js?v=112"></script>
 </body>
 </html>
