@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -24,10 +25,233 @@ PYTORCH_SERVER = os.path.join(AI_DIR, "pytorch", "server.py")
 NGROK_BIN = os.path.join(AI_DIR, "bin", "ngrok.exe")
 NGROK_CFG_FILE = os.path.join(AI_DIR, "pytorch", "checkpoints", "ngrok_config.json")
 DEFAULT_NGROK_DOMAIN = "unstirred-asparagus-unsuited.ngrok-free.dev"
+COLAB_SESSION_NAME = "nan-ai"
 PT_PROCESS = None
 TUNNEL_PROCESS = None
 TUNNEL_URL = None
 TUNNEL_ERROR = None
+COLAB_STATE = {
+    "running": False,
+    "starting": False,
+    "url": None,
+    "status": "idle",
+    "error": None,
+    "session": COLAB_SESSION_NAME,
+    "llmRunning": False,
+    "llmStarting": False,
+    "llmStatus": "idle",
+    "llmError": None,
+}
+
+
+def _find_colab() -> str:
+    found = shutil.which("colab")
+    if found:
+        return found
+    candidates = [
+        os.path.join(
+            os.path.expanduser("~"),
+            "AppData",
+            "Local",
+            "Packages",
+            "PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0",
+            "LocalCache",
+            "local-packages",
+            "Python313",
+            "Scripts",
+            "colab.exe",
+        ),
+        os.path.join(os.path.dirname(sys.executable), "Scripts", "colab.exe"),
+    ]
+    for c in candidates:
+        if os.path.isfile(c):
+            return c
+    return ""
+
+
+def _colab_bootstrap_script() -> str:
+    return r'''
+import os, re, subprocess, time, urllib.request
+
+REPO_DIR = "/content/Nan-AI"
+if not os.path.isdir(REPO_DIR):
+    subprocess.run(["git", "clone", "--depth", "1", "https://github.com/sh-tech2010/Nan-AI.git", REPO_DIR], check=True)
+else:
+    subprocess.run(["git", "-C", REPO_DIR, "pull", "--ff-only"], check=False)
+
+pkgs = ["diffusers", "transformers", "accelerate", "safetensors", "imageio", "imageio-ffmpeg"]
+subprocess.run(["pip", "-q", "install"] + pkgs, check=False)
+
+cf_bin = "/tmp/cloudflared"
+if not os.path.isfile(cf_bin):
+    urllib.request.urlretrieve(
+        "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64",
+        cf_bin,
+    )
+    os.chmod(cf_bin, 0o755)
+
+srv_log = open("/tmp/nan_ai_server.log", "w")
+subprocess.Popen(["python3", f"{REPO_DIR}/ai/pytorch/server.py"], stdout=srv_log, stderr=subprocess.STDOUT)
+
+for _ in range(45):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8001/health", timeout=1) as r:
+            if r.status == 200:
+                break
+    except Exception:
+        pass
+    time.sleep(1)
+
+cf_log_path = "/tmp/nan_ai_cf.log"
+cf_log = open(cf_log_path, "w")
+subprocess.Popen([cf_bin, "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8001"], stdout=cf_log, stderr=subprocess.STDOUT)
+
+url = ""
+for _ in range(45):
+    try:
+        txt = open(cf_log_path, "r", errors="ignore").read()
+        m = re.search(r"(https://[a-zA-Z0-9.-]+\.trycloudflare\.com)", txt)
+        if m:
+            url = m.group(1)
+            break
+    except Exception:
+        pass
+    time.sleep(1)
+
+if not url:
+    raise RuntimeError("Failed to get Colab cloudflared tunnel URL")
+for _ in range(20):
+    try:
+        with urllib.request.urlopen(f"{url}/health", timeout=2) as r:
+            if r.status == 200:
+                break
+    except Exception:
+        pass
+    time.sleep(1)
+print(f"COLAB_TUNNEL_URL={url}", flush=True)
+'''
+
+
+def _start_colab_worker() -> None:
+    global COLAB_STATE
+    colab_exe = _find_colab()
+    if not colab_exe:
+        COLAB_STATE.update({"starting": False, "running": False, "status": "error", "error": "colab CLI not found"})
+        return
+    try:
+        COLAB_STATE.update({"starting": True, "running": False, "url": None, "error": None, "status": "Creating Colab T4 GPU session (sign in to Google if browser opens)..."})
+        res_new = subprocess.run(
+            [colab_exe, "new", "-s", COLAB_SESSION_NAME, "--gpu", "T4"],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        if res_new.returncode != 0:
+            res_st = subprocess.run([colab_exe, "status", "-s", COLAB_SESSION_NAME], capture_output=True, text=True, timeout=30)
+            if res_st.returncode != 0:
+                err_txt = (res_new.stderr or res_new.stdout or "Failed to create Colab session").strip()[-300:]
+                COLAB_STATE.update({"starting": False, "running": False, "status": "error", "error": err_txt})
+                return
+
+        COLAB_STATE["status"] = "Installing dependencies & starting Nan AI backend on Colab T4..."
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as tf:
+            tf.write(_colab_bootstrap_script())
+            script_path = tf.name
+        try:
+            res_exec = subprocess.run(
+                [colab_exe, "exec", "-s", COLAB_SESSION_NAME, "--timeout", "300", "-f", script_path],
+                capture_output=True,
+                text=True,
+                timeout=360,
+            )
+        finally:
+            try:
+                os.remove(script_path)
+            except Exception:
+                pass
+
+        combined = (res_exec.stdout or "") + "\n" + (res_exec.stderr or "")
+        m = re.search(r"COLAB_TUNNEL_URL=(https://[a-zA-Z0-9.-]+\.trycloudflare\.com)", combined)
+        if m:
+            url = m.group(1)
+            COLAB_STATE.update({"starting": False, "running": True, "url": url, "status": "connected", "error": None})
+        else:
+            err_txt = combined.strip()[-350:] or "Colab backend did not return a tunnel URL"
+            COLAB_STATE.update({"starting": False, "running": False, "status": "error", "error": err_txt})
+    except Exception as exc:
+        COLAB_STATE.update({"starting": False, "running": False, "status": "error", "error": str(exc)})
+
+
+def _colab_llm_bootstrap_script() -> str:
+    return r'''
+import json, shutil, subprocess, time, urllib.request
+
+if not shutil.which("ollama"):
+    subprocess.run(["bash", "-lc", "apt-get update -qq && apt-get install -y -qq zstd pciutils >/dev/null 2>&1 || true"], check=False)
+    subprocess.run(["bash", "-lc", "curl -fsSL https://ollama.com/install.sh | sh"], check=True)
+
+def _ollama_alive():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1) as r:
+            return r.status == 200, json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return False, {}
+
+ok, tags = _ollama_alive()
+if not ok:
+    log_f = open("/tmp/nan_ai_ollama.log", "w")
+    subprocess.Popen(["ollama", "serve"], stdout=log_f, stderr=subprocess.STDOUT)
+    for _ in range(30):
+        ok, tags = _ollama_alive()
+        if ok:
+            break
+        time.sleep(1)
+
+if not ok:
+    raise RuntimeError("Ollama server failed to start on Colab")
+
+models = [m.get("name") for m in tags.get("models", []) if m.get("name")]
+if not models:
+    subprocess.run(["ollama", "pull", "qwen3:0.6b"], check=True)
+    _, tags = _ollama_alive()
+    models = [m.get("name") for m in tags.get("models", []) if m.get("name")]
+
+print("COLAB_LLM_READY=" + ",".join(models), flush=True)
+'''
+
+
+def _start_colab_llm_worker() -> None:
+    global COLAB_STATE
+    colab_exe = _find_colab()
+    if not colab_exe:
+        COLAB_STATE.update({"llmStarting": False, "llmRunning": False, "llmStatus": "error", "llmError": "colab CLI not found"})
+        return
+    try:
+        COLAB_STATE.update({"llmStarting": True, "llmRunning": False, "llmError": None, "llmStatus": "Installing & starting Ollama LLM Server on Colab GPU..."})
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as tf:
+            tf.write(_colab_llm_bootstrap_script())
+            script_path = tf.name
+        try:
+            res_exec = subprocess.run(
+                [colab_exe, "exec", "-s", COLAB_SESSION_NAME, "--timeout", "360", "-f", script_path],
+                capture_output=True,
+                text=True,
+                timeout=420,
+            )
+        finally:
+            try:
+                os.remove(script_path)
+            except Exception:
+                pass
+
+        combined = (res_exec.stdout or "") + "\n" + (res_exec.stderr or "")
+        if "COLAB_LLM_READY=" in combined:
+            COLAB_STATE.update({"llmStarting": False, "llmRunning": True, "llmStatus": "ready", "llmError": None})
+        else:
+            err_txt = combined.strip()[-350:] or "Ollama failed to start on Colab"
+            COLAB_STATE.update({"llmStarting": False, "llmRunning": False, "llmStatus": "error", "llmError": err_txt})
+    except Exception as exc:
+        COLAB_STATE.update({"llmStarting": False, "llmRunning": False, "llmStatus": "error", "llmError": str(exc)})
 
 
 def _find_ngrok() -> str:
@@ -198,6 +422,9 @@ class NanLauncherHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
+        if self.path == "/v1":
+            self._send_json(200, {"status": "ok", "endpoints": ["/v1/models", "/v1/chat/completions", "/v1/images/generations"]})
+            return
         if self.path.startswith("/pt-api") or self.path.startswith("/v1/"):
             self._proxy_pytorch("GET")
             return
@@ -240,6 +467,9 @@ class NanLauncherHandler(SimpleHTTPRequestHandler):
                     "domain": cfg.get("domain", ""),
                 },
             )
+            return
+        if self.path == "/api/launcher/colab/status":
+            self._send_json(200, {**COLAB_STATE, "installed": bool(_find_colab())})
             return
         clean_path = self.path.split("?", 1)[0]
         if not self._is_local_admin_request() and clean_path in (
@@ -423,6 +653,41 @@ class NanLauncherHandler(SimpleHTTPRequestHandler):
             TUNNEL_PROCESS = None
             TUNNEL_URL = None
             self._send_json(200, {"ok": True, "running": False, "url": None})
+            return
+
+        if self.path == "/api/launcher/colab/start":
+            if COLAB_STATE.get("starting"):
+                self._send_json(200, {"ok": True, **COLAB_STATE})
+                return
+            if not _find_colab():
+                self._send_json(400, {"ok": False, "error": "google-colab-cli (colab.exe) not found."})
+                return
+            COLAB_STATE.update({"starting": True, "running": False, "url": None, "error": None, "status": "Starting Colab T4 GPU..."})
+            threading.Thread(target=_start_colab_worker, daemon=True).start()
+            self._send_json(200, {"ok": True, **COLAB_STATE})
+            return
+
+        if self.path == "/api/launcher/colab/stop":
+            colab_exe = _find_colab()
+            if colab_exe:
+                subprocess.run([colab_exe, "stop", "-s", COLAB_SESSION_NAME], capture_output=True, text=True, timeout=30)
+            COLAB_STATE.update({
+                "running": False, "starting": False, "url": None, "status": "idle", "error": None,
+                "llmRunning": False, "llmStarting": False, "llmStatus": "idle", "llmError": None,
+            })
+            self._send_json(200, {"ok": True, **COLAB_STATE})
+            return
+
+        if self.path == "/api/launcher/colab/llm/start":
+            if COLAB_STATE.get("llmStarting"):
+                self._send_json(200, {"ok": True, **COLAB_STATE})
+                return
+            if not _find_colab():
+                self._send_json(400, {"ok": False, "error": "google-colab-cli (colab.exe) not found."})
+                return
+            COLAB_STATE.update({"llmStarting": True, "llmRunning": False, "llmError": None, "llmStatus": "Starting Ollama LLM Server on Colab GPU..."})
+            threading.Thread(target=_start_colab_llm_worker, daemon=True).start()
+            self._send_json(200, {"ok": True, **COLAB_STATE})
             return
 
         self._send_json(404, {"error": "Unknown endpoint"})

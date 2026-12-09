@@ -26,8 +26,8 @@
   }
 
   const savedRawUrl = localStorage.getItem(STORAGE_URL) || '';
-  const isStaleLocalUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/v1)?$/i.test(savedRawUrl.trim());
-  let apiUrl = normalizeApiUrl((!savedRawUrl || isStaleLocalUrl) ? defaultApiUrl : savedRawUrl);
+  const isStaleUrl = /^https?:\/\/(localhost|127\.0\.0\.1|[a-z0-9-]+\.trycloudflare\.com)(:\d+)?(\/v1)?$/i.test(savedRawUrl.trim());
+  let apiUrl = normalizeApiUrl((!savedRawUrl || isStaleUrl) ? defaultApiUrl : savedRawUrl);
   let apiKey = localStorage.getItem(STORAGE_KEY) || '';
   let selectedModel = localStorage.getItem(STORAGE_MODEL) || 'nan-1.7-local';
   let sessions = [];
@@ -203,7 +203,7 @@
       });
       if (!res.ok) {
         connDot.classList.remove('online');
-        if (showMsg) connStatusEl.textContent = `Auth / Server error (HTTP ${res.status})`;
+        if (showMsg) connStatusEl.textContent = `Auth / Server error (HTTP ${res.status}) at ${base}`;
         return false;
       }
       const data = await res.json();

@@ -70,6 +70,7 @@
       this.selectedLlmModel = getSavedLlmModel() || DEFAULT_LLM_MODEL;
       this.restrictNsfwImages = getSavedImageRestriction();
       this.online = false;
+      this.localOnline = false;
       this.info = null;
       this._activeAbortController = null;
       this._activeRequestPath = null;
@@ -132,7 +133,12 @@
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 3500);
         const model = this.getLlmModel();
-        const res = await fetch(`${this.baseUrl}/health?model=${encodeURIComponent(model)}`, { signal: ctrl.signal });
+        const isHybrid = this.baseUrl !== this.defaultUrl;
+        const mainReq = fetch(`${this.baseUrl}/health?model=${encodeURIComponent(model)}`, { signal: ctrl.signal });
+        const localReq = isHybrid
+          ? fetch(`${this.defaultUrl}/health?model=${encodeURIComponent(model)}`, { signal: ctrl.signal }).catch(() => null)
+          : null;
+        const res = await mainReq;
         clearTimeout(timer);
         if (!res.ok) {
           this.online = false;
@@ -140,12 +146,43 @@
         }
         const data = await res.json();
         this.online = data && data.status === 'ok';
+        if (isHybrid && localReq) {
+          try {
+            const lRes = await localReq;
+            if (lRes && lRes.ok) {
+              const lData = await lRes.json();
+              this.localOnline = Boolean(lData && lData.status === 'ok');
+              if (this.localOnline) {
+                if (Array.isArray(lData.ollamaModels) && lData.ollamaModels.length) {
+                  data.ollamaModels = lData.ollamaModels;
+                }
+                if (lData.ollamaInfo && Object.keys(lData.ollamaInfo).length) {
+                  data.ollamaInfo = lData.ollamaInfo;
+                }
+                if (lData.llmParameters) data.llmParameters = lData.llmParameters;
+                if (lData.llmConfig) data.llmConfig = lData.llmConfig;
+                data.hybridLocalLlm = true;
+              }
+            } else {
+              this.localOnline = false;
+            }
+          } catch (_) {
+            this.localOnline = false;
+          }
+        } else {
+          this.localOnline = this.online;
+        }
         this.info = data;
         return data;
       } catch (_) {
         this.online = false;
+        this.localOnline = false;
         return null;
       }
+    }
+
+    _llmBaseUrl() {
+      return (this.localOnline || this.baseUrl === this.defaultUrl) ? this.defaultUrl : this.baseUrl;
     }
 
     async getSystemUsage() {
@@ -161,7 +198,7 @@
       }
     }
 
-    async _post(path, payload) {
+    async _post(path, payload, baseUrlOverride = null) {
       const trackAbort =
         path === '/api/llm/generate' ||
         path === '/api/image/generate' ||
@@ -174,7 +211,8 @@
         this._aborted = false;
       }
       try {
-        const res = await fetch(`${this.baseUrl}${path}`, {
+        const targetBase = baseUrlOverride || this.baseUrl;
+        const res = await fetch(`${targetBase}${path}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload || {}),
@@ -193,7 +231,7 @@
       }
     }
 
-    async _postStream(path, payload, onToken = null) {
+    async _postStream(path, payload, onToken = null, baseUrlOverride = null) {
       let ctrl = null;
       if (typeof AbortController !== 'undefined') {
         ctrl = new AbortController();
@@ -201,7 +239,8 @@
         this._aborted = false;
       }
       try {
-        const res = await fetch(`${this.baseUrl}${path}`, {
+        const targetBase = baseUrlOverride || this.baseUrl;
+        const res = await fetch(`${targetBase}${path}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload || {}),
@@ -272,7 +311,7 @@
     }
 
     async trainLLM(samples, epochs = 10, lr = 0.003) {
-      return this._post('/api/llm/train', { samples, epochs, lr });
+      return this._post('/api/llm/train', { samples, epochs, lr }, this._llmBaseUrl());
     }
 
     async generateLLM(prompt, maxNewTokens = 512, temperature = 0.7, model = null) {
@@ -281,7 +320,7 @@
         maxNewTokens,
         temperature,
         model: model || this.getLlmModel(),
-      });
+      }, this._llmBaseUrl());
     }
 
     async generateLLMStream(prompt, maxNewTokens = 512, temperature = 0.7, model = null, onToken = null) {
@@ -290,19 +329,19 @@
         maxNewTokens,
         temperature,
         model: model || this.getLlmModel(),
-      }, onToken);
+      }, onToken, this._llmBaseUrl());
     }
 
     async rewardSchema(delta, schemaIdx = null) {
-      return this._post('/api/schema/reward', { delta, schemaIdx });
+      return this._post('/api/schema/reward', { delta, schemaIdx }, this._llmBaseUrl());
     }
 
     async teachVision(label, pixels, size = 16) {
-      return this._post('/api/vision/teach', { label, pixels: Array.from(pixels), size });
+      return this._post('/api/vision/teach', { label, pixels: Array.from(pixels), size }, this._llmBaseUrl());
     }
 
     async predictVision(pixels, size = 16) {
-      return this._post('/api/vision/predict', { pixels: Array.from(pixels), size });
+      return this._post('/api/vision/predict', { pixels: Array.from(pixels), size }, this._llmBaseUrl());
     }
 
     async askMirage(imageDataUrl, prompt = '', ocrText = '') {
@@ -311,7 +350,7 @@
         prompt,
         ocrText,
         model: this.getLlmModel(),
-      });
+      }, this._llmBaseUrl());
     }
 
     async askMirageStream(imageDataUrl, prompt = '', ocrText = '', onToken = null) {
@@ -320,7 +359,7 @@
         prompt,
         ocrText,
         model: this.getLlmModel(),
-      }, onToken);
+      }, onToken, this._llmBaseUrl());
     }
 
     getImageRestriction() {
@@ -520,6 +559,36 @@
       const res = await fetch('/api/launcher/tunnel/stop', { method: 'POST' });
       if (!res.ok) throw new Error('Failed to stop tunnel');
       return res.json();
+    }
+
+    async getColabStatus() {
+      try {
+        const res = await fetch('/api/launcher/colab/status');
+        if (!res.ok) return { running: false, starting: false, url: null };
+        return res.json();
+      } catch (_) {
+        return { running: false, starting: false, url: null };
+      }
+    }
+
+    async startColabGpu() {
+      const res = await fetch('/api/launcher/colab/start', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to start Colab GPU');
+      return data;
+    }
+
+    async stopColabGpu() {
+      const res = await fetch('/api/launcher/colab/stop', { method: 'POST' });
+      if (!res.ok) throw new Error('Failed to stop Colab GPU');
+      return res.json();
+    }
+
+    async startColabLlm() {
+      const res = await fetch('/api/launcher/colab/llm/start', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to start LLM Server on Colab');
+      return data;
     }
 
     async getApiKey() {

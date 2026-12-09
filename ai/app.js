@@ -2123,6 +2123,9 @@
     const tunnelUrlEl = document.getElementById('pt-tunnel-url');
     const tunnelCopyBtn = document.getElementById('pt-tunnel-copy-btn');
     const remoteUrlInput = document.getElementById('pt-remote-url');
+    const colabStartBtn = document.getElementById('pt-colab-start-btn');
+    const colabLlmStartBtn = document.getElementById('pt-colab-llm-start-btn');
+    const colabStopBtn = document.getElementById('pt-colab-stop-btn');
     const remoteConnectBtn = document.getElementById('pt-remote-connect-btn');
     const remoteResetBtn = document.getElementById('pt-remote-reset-btn');
     const copyKaggleBtn = document.getElementById('pt-copy-kaggle-btn');
@@ -2154,9 +2157,6 @@
     const apiCopyKeyBtn = document.getElementById('pt-api-copy-key-btn');
     const apiRegenKeyBtn = document.getElementById('pt-api-regen-key-btn');
     const apiCurlBtn = document.getElementById('pt-api-curl-btn');
-    const ngrokTokenInput = document.getElementById('pt-ngrok-token');
-    const ngrokDomainInput = document.getElementById('pt-ngrok-domain');
-    const ngrokSaveBtn = document.getElementById('pt-ngrok-save-btn');
     let diffPollTimer = null;
     const chatLlmSelect = document.getElementById('chat-llm-model');
     const composerLlmSelect = document.getElementById('composer-llm-model');
@@ -2265,12 +2265,17 @@
           if (kd && kd.apiKey) apiKeyValEl.textContent = kd.apiKey;
         } catch (_) {}
       }
-      if (!isSharedChatOnly && ngrokDomainInput && typeof pytorchBridge.getNgrokConfig === 'function') {
+
+      if (!isSharedChatOnly && (colabStartBtn || colabStopBtn || colabLlmStartBtn) && typeof pytorchBridge.getColabStatus === 'function') {
         try {
-          const nc = await pytorchBridge.getNgrokConfig();
-          if (nc && nc.domain && !ngrokDomainInput.value) ngrokDomainInput.value = nc.domain;
-          if (nc && nc.hasToken && ngrokTokenInput && !ngrokTokenInput.value) {
-            ngrokTokenInput.placeholder = 'Authtoken saved (enter new token to replace)';
+          const cs = await pytorchBridge.getColabStatus();
+          if (colabStartBtn) colabStartBtn.hidden = Boolean(cs && cs.running);
+          if (colabStopBtn) colabStopBtn.hidden = !(cs && (cs.running || cs.starting));
+          if (colabLlmStartBtn) {
+            colabLlmStartBtn.disabled = Boolean(cs && cs.llmStarting);
+            colabLlmStartBtn.textContent = cs && cs.llmStarting
+              ? 'Starting LLM Server...'
+              : (cs && cs.llmRunning ? '✓ LLM Server Running' : '▶ LLM Server Start');
           }
         } catch (_) {}
       }
@@ -2496,6 +2501,104 @@
       remoteUrlInput.value = pytorchBridge.getRemoteUrl();
     }
 
+    if (colabStartBtn && pytorchBridge) {
+      let colabPollTimer = null;
+      const pollColab = async () => {
+        const cs = await pytorchBridge.getColabStatus();
+        if (cs.status && msgEl && cs.starting) msgEl.textContent = cs.status;
+        if (cs.running && cs.url) {
+          clearInterval(colabPollTimer);
+          colabPollTimer = null;
+          if (remoteUrlInput) remoteUrlInput.value = cs.url;
+          pytorchBridge.setRemoteUrl(cs.url);
+          colabStartBtn.disabled = false;
+          colabStartBtn.textContent = '⚡ Start Colab GPU (T4)';
+          const info = await pytorchBridge.checkHealth();
+          await refreshPyTorchView();
+          if (msgEl) {
+            msgEl.textContent = info
+              ? `Connected to Google Colab GPU (${info.device}) at ${cs.url}!`
+              : `Colab tunnel ready at ${cs.url} — click Connect GPU if still warming up.`;
+          }
+        } else if (cs.status === 'error') {
+          clearInterval(colabPollTimer);
+          colabPollTimer = null;
+          colabStartBtn.disabled = false;
+          colabStartBtn.textContent = '⚡ Start Colab GPU (T4)';
+          if (msgEl) msgEl.textContent = `Colab error: ${cs.error || 'Failed to start'}`;
+          await refreshPyTorchView();
+        }
+      };
+      colabStartBtn.addEventListener('click', async () => {
+        colabStartBtn.disabled = true;
+        colabStartBtn.textContent = 'Starting Colab T4...';
+        if (colabStopBtn) colabStopBtn.hidden = false;
+        try {
+          const st = await pytorchBridge.startColabGpu();
+          if (msgEl) msgEl.textContent = st.status || 'Starting Colab T4 GPU...';
+          if (colabPollTimer) clearInterval(colabPollTimer);
+          colabPollTimer = setInterval(pollColab, 3000);
+        } catch (err) {
+          colabStartBtn.disabled = false;
+          colabStartBtn.textContent = '⚡ Start Colab GPU (T4)';
+          if (msgEl) msgEl.textContent = `Colab failed: ${err.message}`;
+        }
+      });
+    }
+
+    if (colabStopBtn && pytorchBridge) {
+      colabStopBtn.addEventListener('click', async () => {
+        colabStopBtn.disabled = true;
+        try {
+          await pytorchBridge.stopColabGpu();
+          pytorchBridge.setRemoteUrl('');
+          if (remoteUrlInput) remoteUrlInput.value = '';
+          await refreshPyTorchView();
+          if (msgEl) msgEl.textContent = 'Stopped Colab T4 GPU and switched back to Local Backend.';
+        } catch (err) {
+          if (msgEl) msgEl.textContent = `Stop Colab failed: ${err.message}`;
+        } finally {
+          colabStopBtn.disabled = false;
+        }
+      });
+    }
+
+    if (colabLlmStartBtn && pytorchBridge) {
+      let colabLlmPoll = null;
+      const pollColabLlm = async () => {
+        const cs = await pytorchBridge.getColabStatus();
+        if (cs.llmStatus && msgEl && cs.llmStarting) msgEl.textContent = cs.llmStatus;
+        if (cs.llmRunning) {
+          clearInterval(colabLlmPoll);
+          colabLlmPoll = null;
+          colabLlmStartBtn.disabled = false;
+          colabLlmStartBtn.textContent = '✓ LLM Server Running';
+          await refreshPyTorchView();
+          if (msgEl) msgEl.textContent = 'Colab LLM Server (Ollama) is ready! Select a chat model and start chatting.';
+        } else if (cs.llmStatus === 'error') {
+          clearInterval(colabLlmPoll);
+          colabLlmPoll = null;
+          colabLlmStartBtn.disabled = false;
+          colabLlmStartBtn.textContent = '▶ LLM Server Start';
+          if (msgEl) msgEl.textContent = `LLM Server error: ${cs.llmError || 'Failed to start'}`;
+        }
+      };
+      colabLlmStartBtn.addEventListener('click', async () => {
+        colabLlmStartBtn.disabled = true;
+        colabLlmStartBtn.textContent = 'Starting LLM Server...';
+        try {
+          const st = await pytorchBridge.startColabLlm();
+          if (msgEl) msgEl.textContent = st.llmStatus || 'Starting Ollama LLM Server on Colab GPU...';
+          if (colabLlmPoll) clearInterval(colabLlmPoll);
+          colabLlmPoll = setInterval(pollColabLlm, 3000);
+        } catch (err) {
+          colabLlmStartBtn.disabled = false;
+          colabLlmStartBtn.textContent = '▶ LLM Server Start';
+          if (msgEl) msgEl.textContent = `LLM Server failed: ${err.message}`;
+        }
+      });
+    }
+
     if (remoteConnectBtn) {
       remoteConnectBtn.addEventListener('click', async () => {
         if (!pytorchBridge || !remoteUrlInput) return;
@@ -2645,30 +2748,6 @@
         navigator.clipboard.writeText(cmd).then(() => {
           if (msgEl) msgEl.textContent = 'Copied curl example to clipboard!';
         }).catch(() => {});
-      });
-    }
-
-    if (ngrokSaveBtn && pytorchBridge) {
-      ngrokSaveBtn.addEventListener('click', async () => {
-        const tok = ngrokTokenInput ? ngrokTokenInput.value.trim() : '';
-        const dom = ngrokDomainInput ? ngrokDomainInput.value.trim() : '';
-        ngrokSaveBtn.disabled = true;
-        ngrokSaveBtn.textContent = 'Starting ngrok...';
-        try {
-          await pytorchBridge.saveNgrokConfig(tok, dom);
-          const res = await pytorchBridge.startTunnel('ngrok');
-          if (res && res.url) {
-            if (msgEl) msgEl.textContent = `Permanent ngrok tunnel active: ${res.url}`;
-          } else {
-            if (msgEl) msgEl.textContent = res && res.error ? `ngrok error: ${res.error}` : 'ngrok saved.';
-          }
-          await refreshPyTorchView();
-        } catch (err) {
-          if (msgEl) msgEl.textContent = `ngrok failed: ${err.message}`;
-        } finally {
-          ngrokSaveBtn.disabled = false;
-          ngrokSaveBtn.textContent = 'Save & Start ngrok';
-        }
       });
     }
 
