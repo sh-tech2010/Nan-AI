@@ -528,9 +528,6 @@ class NanPyTorchHandler(BaseHTTPRequestHandler):
                 self._send_json(401, {"error": {"message": "Invalid or missing API key", "type": "invalid_request_error"}})
                 return
             model_ids = ["nan2-2b-local", "nan-1.7-local", "nan-0.6-local", "pytorch-local"]
-            for m in get_ollama_models():
-                if m not in model_ids:
-                    model_ids.append(m)
             self._send_json(
                 200,
                 {
