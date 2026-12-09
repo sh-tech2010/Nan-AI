@@ -14,7 +14,16 @@
     ? `${window.location.origin}/v1`
     : 'http://127.0.0.1:8001/v1';
 
-  let apiUrl = localStorage.getItem(STORAGE_URL) || defaultApiUrl;
+  function normalizeApiUrl(raw) {
+    let clean = String(raw || '').trim().replace(/\/+$/, '');
+    if (!clean) return '';
+    if (!/\/v1$/i.test(clean)) {
+      clean = `${clean}/v1`;
+    }
+    return clean;
+  }
+
+  let apiUrl = normalizeApiUrl(localStorage.getItem(STORAGE_URL) || defaultApiUrl);
   let apiKey = localStorage.getItem(STORAGE_KEY) || '';
   let selectedModel = localStorage.getItem(STORAGE_MODEL) || 'nan-1.7-local';
   let sessions = [];
@@ -174,7 +183,7 @@
   }
 
   async function testConnection(showMsg = true) {
-    const base = (apiUrlInput.value || apiUrl).trim().replace(/\/+$/, '');
+    const base = normalizeApiUrl(apiUrlInput.value || apiUrl);
     const key = (apiKeyInput.value || apiKey).trim();
     if (!base || !key) {
       connDot.classList.remove('online');
@@ -383,7 +392,8 @@
   document.getElementById('m-settings-close').addEventListener('click', () => { settingsModal.hidden = true; });
   document.getElementById('m-test-btn').addEventListener('click', () => testConnection(true));
   document.getElementById('m-save-settings-btn').addEventListener('click', async () => {
-    apiUrl = apiUrlInput.value.trim().replace(/\/+$/, '');
+    apiUrl = normalizeApiUrl(apiUrlInput.value);
+    apiUrlInput.value = apiUrl;
     apiKey = apiKeyInput.value.trim();
     localStorage.setItem(STORAGE_URL, apiUrl);
     localStorage.setItem(STORAGE_KEY, apiKey);
