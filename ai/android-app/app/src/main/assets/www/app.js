@@ -5,29 +5,12 @@
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  const STORAGE_URL = 'nan_mobile_api_url_v1';
   const STORAGE_KEY = 'nan_mobile_api_key_v1';
   const STORAGE_MODEL = 'nan_mobile_model_v1';
   const STORAGE_SESSIONS = 'nan_mobile_sessions_v1';
 
   const PERMANENT_TUNNEL_URL = 'https://unstirred-asparagus-unsuited.ngrok-free.dev/v1';
-  const isLocalHostOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.origin || '');
-  const defaultApiUrl = (window.location.protocol.startsWith('http') && !isLocalHostOrigin)
-    ? `${window.location.origin}/v1`
-    : PERMANENT_TUNNEL_URL;
-
-  function normalizeApiUrl(raw) {
-    let clean = String(raw || '').trim().replace(/\/+$/, '');
-    if (!clean) return '';
-    if (!/\/v1$/i.test(clean)) {
-      clean = `${clean}/v1`;
-    }
-    return clean;
-  }
-
-  const savedRawUrl = localStorage.getItem(STORAGE_URL) || '';
-  const isStaleUrl = /^https?:\/\/(localhost|127\.0\.0\.1|[a-z0-9-]+\.trycloudflare\.com)(:\d+)?(\/v1)?$/i.test(savedRawUrl.trim());
-  let apiUrl = normalizeApiUrl((!savedRawUrl || isStaleUrl) ? defaultApiUrl : savedRawUrl);
+  const apiUrl = PERMANENT_TUNNEL_URL;
   let apiKey = localStorage.getItem(STORAGE_KEY) || '';
   let selectedModel = localStorage.getItem(STORAGE_MODEL) || 'nan-1.7-local';
   let sessions = [];
@@ -55,7 +38,6 @@
   const historyListEl = document.getElementById('m-history-list');
 
   const settingsModal = document.getElementById('m-settings-modal');
-  const apiUrlInput = document.getElementById('m-api-url');
   const apiKeyInput = document.getElementById('m-api-key');
   const connStatusEl = document.getElementById('m-conn-status');
 
@@ -181,17 +163,16 @@
   }
 
   function openSettings() {
-    apiUrlInput.value = apiUrl;
     apiKeyInput.value = apiKey;
     settingsModal.hidden = false;
   }
 
   async function testConnection(showMsg = true) {
-    const base = normalizeApiUrl(apiUrlInput.value || apiUrl);
+    const base = apiUrl;
     const key = (apiKeyInput.value || apiKey).trim();
-    if (!base || !key) {
+    if (!key) {
       connDot.classList.remove('online');
-      if (showMsg) connStatusEl.textContent = 'Enter both Base URL and API Key.';
+      if (showMsg) connStatusEl.textContent = 'Enter your Nan AI API Key.';
       return false;
     }
     try {
@@ -401,10 +382,7 @@
   document.getElementById('m-settings-close').addEventListener('click', () => { settingsModal.hidden = true; });
   document.getElementById('m-test-btn').addEventListener('click', () => testConnection(true));
   document.getElementById('m-save-settings-btn').addEventListener('click', async () => {
-    apiUrl = normalizeApiUrl(apiUrlInput.value || defaultApiUrl);
-    apiUrlInput.value = apiUrl;
     apiKey = apiKeyInput.value.trim();
-    localStorage.setItem(STORAGE_URL, apiUrl);
     localStorage.setItem(STORAGE_KEY, apiKey);
     updateBanner();
     const ok = await testConnection(true);
