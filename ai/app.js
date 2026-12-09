@@ -1831,7 +1831,7 @@
             { path: 'ai/pytorch/llm_pytorch.py', name: 'llm_pytorch.py', size: '21 KB', role: 'PyTorch Transformer LLM', desc: 'Local RMSNorm + RoPE + GQA + SwiGLU PyTorch Transformer model & trainer.' },
             { path: 'ai/pytorch/schema_pytorch.py', name: 'schema_pytorch.py', size: '3.6 KB', role: 'PyTorch Schema Engine', desc: 'Backend McCauley Neural Schema state & RL reward updates.' },
             { path: 'ai/pytorch/vision_pytorch.py', name: 'vision_pytorch.py', size: '3.1 KB', role: 'PyTorch Vision CNN', desc: 'Conv2d (1->16->32) backend classifier for 16x16 drawings.' },
-            { path: 'ai/start_nan_ai.py', name: 'start_nan_ai.py', size: '10 KB', role: 'One-Click Launcher', desc: 'Serves frontend (:8000), proxies /pt-api, and starts/stops server.py + Cloudflare tunnel.' },
+            { path: 'ai/start_nan_ai.py', name: 'start_nan_ai.py', size: '10 KB', role: 'One-Click Launcher', desc: 'Serves frontend (:8000), proxies /pt-api, and starts/stops server.py + permanent ngrok tunnel.' },
           ],
         },
       ],
@@ -2462,11 +2462,13 @@
         if (!pytorchBridge) return;
         tunnelStartBtn.disabled = true;
         const orig = tunnelStartBtn.textContent;
-        tunnelStartBtn.textContent = 'Starting Tunnel...';
+        tunnelStartBtn.textContent = 'Starting ngrok...';
         try {
-          const res = await pytorchBridge.startTunnel();
+          const res = await pytorchBridge.startTunnel('ngrok');
           if (res && res.url && msgEl) {
-            msgEl.textContent = `Public Tunnel active! Share ${res.url} with your friend.`;
+            msgEl.textContent = `Permanent ngrok tunnel active: ${res.url}`;
+          } else if (res && res.error && msgEl) {
+            msgEl.textContent = `ngrok error: ${res.error}`;
           }
           await refreshPyTorchView();
         } catch (err) {

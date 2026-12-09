@@ -21,19 +21,13 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 AI_DIR = os.path.dirname(os.path.abspath(__file__))
 PYTORCH_SERVER = os.path.join(AI_DIR, "pytorch", "server.py")
-CLOUDFLARED_BIN = os.path.join(AI_DIR, "bin", "cloudflared.exe")
 NGROK_BIN = os.path.join(AI_DIR, "bin", "ngrok.exe")
 NGROK_CFG_FILE = os.path.join(AI_DIR, "pytorch", "checkpoints", "ngrok_config.json")
+DEFAULT_NGROK_DOMAIN = "unstirred-asparagus-unsuited.ngrok-free.dev"
 PT_PROCESS = None
 TUNNEL_PROCESS = None
 TUNNEL_URL = None
 TUNNEL_ERROR = None
-
-
-def _find_cloudflared() -> str:
-    if os.path.isfile(CLOUDFLARED_BIN):
-        return CLOUDFLARED_BIN
-    return shutil.which("cloudflared") or ""
 
 
 def _find_ngrok() -> str:
@@ -43,12 +37,18 @@ def _find_ngrok() -> str:
 
 
 def _load_ngrok_config() -> dict:
+    cfg = {"authtoken": "", "domain": DEFAULT_NGROK_DOMAIN}
     if os.path.isfile(NGROK_CFG_FILE):
         try:
-            return json.load(open(NGROK_CFG_FILE, "r", encoding="utf-8"))
+            saved = json.load(open(NGROK_CFG_FILE, "r", encoding="utf-8"))
+            if isinstance(saved, dict):
+                if str(saved.get("authtoken") or "").strip():
+                    cfg["authtoken"] = str(saved["authtoken"]).strip()
+                if str(saved.get("domain") or "").strip():
+                    cfg["domain"] = str(saved["domain"]).strip()
         except Exception:
             pass
-    return {"authtoken": "", "domain": ""}
+    return cfg
 
 
 def _save_ngrok_config(authtoken: str, domain: str) -> dict:
@@ -89,19 +89,6 @@ def _get_pytorch_cmd() -> list:
 
 def _is_tunnel_running() -> bool:
     return TUNNEL_PROCESS is not None and TUNNEL_PROCESS.poll() is None
-
-
-def _watch_tunnel_output(proc) -> None:
-    global TUNNEL_URL, TUNNEL_ERROR
-    try:
-        for raw_line in iter(proc.stdout.readline, b""):
-            line = raw_line.decode("utf-8", errors="ignore").strip()
-            m = re.search(r"(https://[a-zA-Z0-9.-]+\.trycloudflare\.com)", line)
-            if m:
-                TUNNEL_URL = m.group(1)
-                TUNNEL_ERROR = None
-    except Exception as exc:
-        TUNNEL_ERROR = str(exc)
 
 
 def is_pytorch_running() -> bool:
@@ -226,7 +213,7 @@ class NanLauncherHandler(SimpleHTTPRequestHandler):
                     "managedPid": PT_PROCESS.pid if PT_PROCESS and PT_PROCESS.poll() is None else None,
                     "tunnelRunning": _is_tunnel_running(),
                     "tunnelUrl": TUNNEL_URL if _is_tunnel_running() else None,
-                    "tunnelInstalled": bool(_find_cloudflared()),
+                    "tunnelInstalled": bool(_find_ngrok()),
                     "tunnelError": TUNNEL_ERROR,
                 },
             )
@@ -237,7 +224,7 @@ class NanLauncherHandler(SimpleHTTPRequestHandler):
                 {
                     "running": _is_tunnel_running(),
                     "url": TUNNEL_URL if _is_tunnel_running() else None,
-                    "installed": bool(_find_cloudflared()),
+                    "installed": bool(_find_ngrok()),
                     "ngrokInstalled": bool(_find_ngrok()),
                     "error": TUNNEL_ERROR,
                 },
@@ -383,82 +370,44 @@ class NanLauncherHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/launcher/tunnel/start":
             global TUNNEL_PROCESS, TUNNEL_URL, TUNNEL_ERROR
             if _is_tunnel_running():
-                self._send_json(200, {"ok": True, "running": True, "url": TUNNEL_URL})
+                self._send_json(200, {"ok": True, "running": True, "url": TUNNEL_URL, "provider": "ngrok"})
                 return
-            length = int(self.headers.get("Content-Length", 0))
-            raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-            try:
-                req_data = json.loads(raw) if raw.strip() else {}
-            except Exception:
-                req_data = {}
             ng_cfg = _load_ngrok_config()
-            provider = str(req_data.get("provider") or "").strip().lower()
-            if not provider:
-                provider = "ngrok" if ng_cfg.get("authtoken") else "cloudflare"
-
             TUNNEL_URL = None
             TUNNEL_ERROR = None
-            if provider == "ngrok":
-                ng_exe = _find_ngrok()
-                if not ng_exe:
-                    self._send_json(400, {"ok": False, "error": "ngrok.exe not found in ai/bin/"})
-                    return
-                if not ng_cfg.get("authtoken"):
-                    self._send_json(400, {"ok": False, "error": "Save your ngrok authtoken first."})
-                    return
+            ng_exe = _find_ngrok()
+            if not ng_exe:
+                self._send_json(400, {"ok": False, "error": "ngrok.exe not found in ai/bin/"})
+                return
+            if ng_cfg.get("authtoken"):
                 subprocess.run([ng_exe, "config", "add-authtoken", ng_cfg["authtoken"]], check=False)
-                cmd = [ng_exe, "http"]
-                if ng_cfg.get("domain"):
-                    cmd.append(f"--url={ng_cfg['domain']}")
-                cmd.append("8000")
-                TUNNEL_PROCESS = subprocess.Popen(cmd, cwd=AI_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-                for _ in range(32):
-                    u = _poll_ngrok_url()
-                    if u:
-                        TUNNEL_URL = u
-                        break
-                    if not _is_tunnel_running():
-                        break
-                    time.sleep(0.35)
-                if not TUNNEL_URL and not _is_tunnel_running() and TUNNEL_PROCESS.stdout:
-                    try:
-                        TUNNEL_ERROR = TUNNEL_PROCESS.stdout.read().decode("utf-8", errors="ignore")[-300:].strip() or "ngrok exited"
-                    except Exception:
-                        TUNNEL_ERROR = "ngrok failed to start"
-                self._send_json(
-                    200,
-                    {
-                        "ok": _is_tunnel_running(),
-                        "running": _is_tunnel_running(),
-                        "url": TUNNEL_URL,
-                        "provider": "ngrok",
-                        "error": TUNNEL_ERROR,
-                    },
-                )
-                return
-
-            exe = _find_cloudflared()
-            if not exe:
-                self._send_json(400, {"ok": False, "error": "cloudflared.exe not found in ai/bin/"})
-                return
-            TUNNEL_PROCESS = subprocess.Popen(
-                [exe, "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000"],
-                cwd=AI_DIR,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-            )
-            threading.Thread(target=_watch_tunnel_output, args=(TUNNEL_PROCESS,), daemon=True).start()
-            for _ in range(40):
-                if TUNNEL_URL or not _is_tunnel_running():
+            cmd = [ng_exe, "http"]
+            if ng_cfg.get("domain"):
+                cmd.append(f"--url={ng_cfg['domain']}")
+            cmd.append("8000")
+            TUNNEL_PROCESS = subprocess.Popen(cmd, cwd=AI_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            for _ in range(32):
+                u = _poll_ngrok_url()
+                if u:
+                    TUNNEL_URL = u
                     break
-                time.sleep(0.25)
+                if not _is_tunnel_running():
+                    break
+                time.sleep(0.35)
+            if not TUNNEL_URL and _is_tunnel_running() and ng_cfg.get("domain"):
+                TUNNEL_URL = f"https://{ng_cfg['domain']}"
+            if not TUNNEL_URL and not _is_tunnel_running() and TUNNEL_PROCESS.stdout:
+                try:
+                    TUNNEL_ERROR = TUNNEL_PROCESS.stdout.read().decode("utf-8", errors="ignore")[-300:].strip() or "ngrok exited"
+                except Exception:
+                    TUNNEL_ERROR = "ngrok failed to start"
             self._send_json(
                 200,
                 {
                     "ok": _is_tunnel_running(),
                     "running": _is_tunnel_running(),
                     "url": TUNNEL_URL,
-                    "provider": "cloudflare",
+                    "provider": "ngrok",
                     "error": TUNNEL_ERROR,
                 },
             )

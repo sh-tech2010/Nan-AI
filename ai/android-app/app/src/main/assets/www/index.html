@@ -31,7 +31,7 @@
 
     <!-- API Connection Banner (shown if key not set) -->
     <div class="m-setup-banner" id="m-setup-banner" hidden>
-      <span>Connect your Tunnel URL &amp; <code>nan-sk-...</code> API Key to start chatting.</span>
+      <span>Enter your <code>nan-sk-...</code> API Key to start chatting.</span>
       <button type="button" class="m-btn-primary" id="m-open-setup-btn">Connect</button>
     </div>
 
@@ -40,7 +40,7 @@
       <div class="m-empty" id="m-empty">
         <div class="m-empty-badge">◈ NAN AI MOBILE</div>
         <h2>Connected to your PC</h2>
-        <p>Chat with your local LLMs or generate images anywhere over your Cloudflare Tunnel.</p>
+        <p>Chat with your local LLMs or generate images anywhere over your permanent ngrok Tunnel.</p>
         <div class="m-chips">
           <button type="button" class="m-chip" data-prompt="Explain quantum computing simply">Explain quantum computing</button>
           <button type="button" class="m-chip" data-prompt="Write a short Python script to sort files">Python file sorter</button>
@@ -86,8 +86,8 @@
         <button type="button" class="m-icon-btn" id="m-settings-close">✕</button>
       </div>
       <label class="m-field">
-        <span>Tunnel / API Base URL</span>
-        <input type="url" id="m-api-url" placeholder="https://your-tunnel.trycloudflare.com/v1" />
+        <span>Tunnel / API Base URL (Built-in)</span>
+        <input type="url" id="m-api-url" placeholder="https://unstirred-asparagus-unsuited.ngrok-free.dev/v1" />
       </label>
       <label class="m-field">
         <span>Nan AI API Key</span>

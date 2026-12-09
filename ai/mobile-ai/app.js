@@ -10,9 +10,11 @@
   const STORAGE_MODEL = 'nan_mobile_model_v1';
   const STORAGE_SESSIONS = 'nan_mobile_sessions_v1';
 
-  const defaultApiUrl = window.location.protocol.startsWith('http')
+  const PERMANENT_TUNNEL_URL = 'https://unstirred-asparagus-unsuited.ngrok-free.dev/v1';
+  const isLocalHostOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.origin || '');
+  const defaultApiUrl = (window.location.protocol.startsWith('http') && !isLocalHostOrigin)
     ? `${window.location.origin}/v1`
-    : 'http://127.0.0.1:8001/v1';
+    : PERMANENT_TUNNEL_URL;
 
   function normalizeApiUrl(raw) {
     let clean = String(raw || '').trim().replace(/\/+$/, '');
@@ -23,7 +25,9 @@
     return clean;
   }
 
-  let apiUrl = normalizeApiUrl(localStorage.getItem(STORAGE_URL) || defaultApiUrl);
+  const savedRawUrl = localStorage.getItem(STORAGE_URL) || '';
+  const isStaleLocalUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/v1)?$/i.test(savedRawUrl.trim());
+  let apiUrl = normalizeApiUrl((!savedRawUrl || isStaleLocalUrl) ? defaultApiUrl : savedRawUrl);
   let apiKey = localStorage.getItem(STORAGE_KEY) || '';
   let selectedModel = localStorage.getItem(STORAGE_MODEL) || 'nan-1.7-local';
   let sessions = [];
@@ -397,7 +401,7 @@
   document.getElementById('m-settings-close').addEventListener('click', () => { settingsModal.hidden = true; });
   document.getElementById('m-test-btn').addEventListener('click', () => testConnection(true));
   document.getElementById('m-save-settings-btn').addEventListener('click', async () => {
-    apiUrl = normalizeApiUrl(apiUrlInput.value);
+    apiUrl = normalizeApiUrl(apiUrlInput.value || defaultApiUrl);
     apiUrlInput.value = apiUrl;
     apiKey = apiKeyInput.value.trim();
     localStorage.setItem(STORAGE_URL, apiUrl);
