@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Nan AI Mobile — Image &amp; Face Swap Studio</title>
+  <link rel="stylesheet" href="styles.css?v=2" />
+</head>
+<body>
+  <div class="m-shell">
+    <header class="m-header">
+      <div class="m-brand">
+        <div class="m-logo" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2.5L14.6 9.4L21.5 12L14.6 14.6L12 21.5L9.4 14.6L2.5 12L9.4 9.4L12 2.5Z" fill="url(#mNanLogo)"/>
+            <circle cx="12" cy="12" r="2.2" fill="#080a0f"/>
+            <defs>
+              <linearGradient id="mNanLogo" x1="2.5" y1="2.5" x2="21.5" y2="21.5" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#6ee7b7"/>
+                <stop offset="0.55" stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#a78bfa"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1>Nan AI Mobile</h1>
+          <span class="m-sub" id="m-device-label">Kaggle GPU Studio</span>
+        </div>
+      </div>
+      <span class="m-pill offline" id="m-status-pill">Offline</span>
+    </header>
+
+    <main class="m-content">
+      <!-- 1. Image Generation Studio -->
+      <section class="m-view active" id="view-generate">
+        <div class="m-hero-banner">
+          <h2>Image Generation</h2>
+          <p>Create HD images using your Kaggle GPU.</p>
+        </div>
+
+        <div class="m-card">
+          <div class="m-card-head">
+            <label for="m-model-select" class="m-field-label">Model</label>
+            <span class="m-badge" id="m-model-badge">Idle</span>
+          </div>
+          <select id="m-model-select" class="m-select m-select-full">
+            <option value="stabilityai/sd-turbo">nanimg-4 (Fast • 4 steps)</option>
+            <option value="SimianLuo/LCM_Dreamshaper_v7">nandreamv7 (Fast + Quality • 6 steps)</option>
+            <option value="Lykon/dreamshaper-8">nandream8 (High Quality • 25 steps)</option>
+            <option value="SG161222/Realistic_Vision_V5.1_noVAE">nanrealv5.1 (Photorealistic • 25 steps)</option>
+            <option value="emilianJR/epiCRealism">nanepic2 (Photorealistic • 25 steps)</option>
+            <option value="prompthero/openjourney-v4">nanjourny (Artistic • 25 steps)</option>
+            <option value="Lykon/AnyLoRA">nanloRa (Anime • 25 steps)</option>
+            <option value="hakurei/waifu-diffusion">nanwaifu (Anime • 25 steps)</option>
+            <option value="stable-diffusion-v1-5/stable-diffusion-v1-5">nanstable1.5 (General • 25 steps)</option>
+          </select>
+
+          <label for="m-img-prompt" class="m-field-label" style="margin-top:12px;">Prompt</label>
+          <textarea id="m-img-prompt" class="m-textarea" rows="3" placeholder="Describe the image you want to generate..."></textarea>
+
+          <div class="m-chips" aria-label="Quick prompts">
+            <button type="button" class="m-chip" data-prompt="futuristic neon city in rain, cinematic lighting, 8k">Neon City</button>
+            <button type="button" class="m-chip" data-prompt="peaceful mountain lake at sunset, photorealistic">Sunset Lake</button>
+            <button type="button" class="m-chip" data-prompt="anime cyberpunk samurai in glowing alley">Anime Cyber</button>
+          </div>
+
+          <div class="m-row" style="margin-top:12px;">
+            <button type="button" id="m-img-gen-btn" class="m-primary-btn">✨ Generate Image</button>
+          </div>
+
+          <div class="m-progress-box" id="m-img-progress" hidden>
+            <div class="m-progress-head">
+              <span id="m-img-stage">Starting...</span>
+              <strong id="m-img-pct">0%</strong>
+            </div>
+            <div class="m-track"><div class="m-fill" id="m-img-fill"></div></div>
+          </div>
+
+          <p class="m-status-txt" id="m-img-status"></p>
+
+          <div class="m-result" id="m-img-result" hidden>
+            <img id="m-img-out" alt="Generated image" />
+            <a id="m-img-dl" class="m-dl-btn" download="nan-ai-image.png">⬇ Download PNG</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Face Swap Studio -->
+      <section class="m-view" id="view-swap">
+        <div class="m-hero-banner">
+          <h2>Face Swap</h2>
+          <p>Upload a Source Face and Target Image or Video.</p>
+        </div>
+
+        <div class="m-card">
+          <div class="m-upload-grid">
+            <label class="m-drop" id="m-fs-src-label">
+              <input type="file" id="m-fs-src-input" accept="image/*" hidden />
+              <img id="m-fs-src-img" hidden alt="Source face" />
+              <span id="m-fs-src-ph">🙂 Tap for Source Face</span>
+            </label>
+            <label class="m-drop" id="m-fs-tgt-label">
+              <input type="file" id="m-fs-tgt-input" accept="image/*,video/*" hidden />
+              <img id="m-fs-tgt-img" hidden alt="Target image" />
+              <video id="m-fs-tgt-vid" controls muted playsinline hidden></video>
+              <span id="m-fs-tgt-ph">🖼️ Tap for Target Image/Video</span>
+            </label>
+          </div>
+
+          <div class="m-row" id="m-fs-vid-opts" hidden style="margin-top:10px;">
+            <select id="m-fs-limit" class="m-select">
+              <option value="8">8s (Fast)</option>
+              <option value="15">15s</option>
+              <option value="30" selected>30s</option>
+              <option value="60">1 min</option>
+              <option value="0">Full Video</option>
+            </select>
+            <select id="m-fs-mode" class="m-select">
+              <option value="fast" selected>Fast Mode</option>
+              <option value="hq">High Quality (GFPGAN)</option>
+            </select>
+          </div>
+
+          <button type="button" class="m-primary-btn" id="m-fs-btn" style="margin-top:12px;">🎭 Swap Face</button>
+
+          <div class="m-progress-box" id="m-fs-progress" hidden>
+            <div class="m-progress-head">
+              <span id="m-fs-stage">Starting...</span>
+              <strong id="m-fs-pct">0%</strong>
+            </div>
+            <div class="m-track"><div class="m-fill" id="m-fs-fill"></div></div>
+          </div>
+
+          <p class="m-status-txt" id="m-fs-status"></p>
+          <div class="m-result" id="m-fs-result" hidden>
+            <img id="m-fs-out-img" hidden alt="Swapped result" />
+            <video id="m-fs-out-vid" controls autoplay loop playsinline hidden></video>
+            <a id="m-fs-dl" class="m-dl-btn" download="nan-ai-faceswap.png">⬇ Download</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Kaggle GPU Connection -->
+      <section class="m-view" id="view-gpu">
+        <div class="m-hero-banner">
+          <h2>Kaggle GPU</h2>
+          <p>Connect your Kaggle <code>trycloudflare.com</code> server URL.</p>
+        </div>
+
+        <div class="m-card">
+          <label for="m-gpu-url" class="m-field-label">Server URL</label>
+          <input type="url" id="m-gpu-url" class="m-input" placeholder="https://xxxx.trycloudflare.com" style="margin-top:6px;" />
+          <div class="m-row" style="margin-top:10px;">
+            <button type="button" class="m-primary-btn" id="m-gpu-connect">Connect GPU</button>
+            <button type="button" class="m-secondary-btn" id="m-gpu-reset">Auto / Reset</button>
+          </div>
+          <p class="m-status-txt" id="m-gpu-status">Checking connection...</p>
+          <button type="button" class="m-secondary-btn" id="m-model-load" style="width:100%;margin-top:12px;">Preload Selected Image Model</button>
+          <p class="m-status-txt" id="m-model-status"></p>
+        </div>
+      </section>
+    </main>
+
+    <nav class="m-nav" aria-label="Mobile Navigation">
+      <button type="button" class="m-nav-btn active" data-target="view-generate"><span>🎨</span><small>Image Gen</small></button>
+      <button type="button" class="m-nav-btn" data-target="view-swap"><span>🎭</span><small>Face Swap</small></button>
+      <button type="button" class="m-nav-btn" data-target="view-gpu"><span>🚀</span><small>GPU</small></button>
+    </nav>
+  </div>
+
+  <script src="app.js?v=7"></script>
+</body>
+</html>

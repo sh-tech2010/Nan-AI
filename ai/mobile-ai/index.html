@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Nan AI Mobile</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div class="mobile-shell">
+    <!-- Top App Bar -->
+    <header class="m-topbar">
+      <button type="button" class="m-icon-btn" id="m-history-btn" aria-label="Chats">☰</button>
+      <div class="m-brand">
+        <span class="m-dot" id="m-conn-dot"></span>
+        <h1>Nan AI</h1>
+      </div>
+      <div class="m-top-actions">
+        <button type="button" class="m-pill-btn" id="m-new-chat-btn">+ New</button>
+        <button type="button" class="m-icon-btn" id="m-settings-btn" aria-label="API Settings">⚙️</button>
+      </div>
+    </header>
+
+    <!-- API Connection Banner (shown if key not set) -->
+    <div class="m-setup-banner" id="m-setup-banner" hidden>
+      <span>Connect your Tunnel URL &amp; <code>nan-sk-...</code> API Key to start chatting.</span>
+      <button type="button" class="m-btn-primary" id="m-open-setup-btn">Connect</button>
+    </div>
+
+    <!-- Chat Feed -->
+    <main class="m-messages" id="m-messages">
+      <div class="m-empty" id="m-empty">
+        <div class="m-empty-badge">◈ NAN AI MOBILE</div>
+        <h2>Connected to your PC</h2>
+        <p>Chat with your local LLMs or generate images anywhere over your Cloudflare Tunnel.</p>
+        <div class="m-chips">
+          <button type="button" class="m-chip" data-prompt="Explain quantum computing simply">Explain quantum computing</button>
+          <button type="button" class="m-chip" data-prompt="Write a short Python script to sort files">Python file sorter</button>
+          <button type="button" class="m-chip" data-prompt="/img futuristic neon city in rain">Generate neon city image</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Composer Dock -->
+    <footer class="m-composer-dock">
+      <div class="m-composer-controls">
+        <select id="m-model-select" class="m-select" aria-label="Select model">
+          <option value="nan2-2b-local">nan2-2b-local</option>
+          <option value="nan-1.7-local">nan-1.7-local</option>
+          <option value="nan-0.6-local">nan-0.6-local</option>
+          <option value="pytorch-local">pytorch-local</option>
+        </select>
+        <button type="button" class="m-mode-btn" id="m-img-mode-btn" title="Toggle Image Generation mode">🎨 Image</button>
+      </div>
+      <form class="m-composer-form" id="m-chat-form">
+        <textarea id="m-input" rows="1" placeholder="Message Nan AI..." autocomplete="off"></textarea>
+        <button type="submit" class="m-send-btn" id="m-send-btn" aria-label="Send">↑</button>
+      </form>
+    </footer>
+  </div>
+
+  <!-- History Drawer -->
+  <div class="m-drawer-backdrop" id="m-history-backdrop" hidden></div>
+  <aside class="m-drawer" id="m-history-drawer" hidden>
+    <div class="m-drawer-head">
+      <h3>Recent Chats</h3>
+      <button type="button" class="m-icon-btn" id="m-history-close">✕</button>
+    </div>
+    <ul class="m-history-list" id="m-history-list"></ul>
+    <button type="button" class="m-btn-ghost m-clear-all" id="m-clear-history-btn">Clear All History</button>
+  </aside>
+
+  <!-- API & Tunnel Settings Modal -->
+  <div class="m-modal-backdrop" id="m-settings-modal" hidden>
+    <div class="m-modal">
+      <div class="m-drawer-head">
+        <h3>API &amp; Tunnel Settings</h3>
+        <button type="button" class="m-icon-btn" id="m-settings-close">✕</button>
+      </div>
+      <label class="m-field">
+        <span>Tunnel / API Base URL</span>
+        <input type="url" id="m-api-url" placeholder="https://your-tunnel.trycloudflare.com/v1" />
+      </label>
+      <label class="m-field">
+        <span>Nan AI API Key</span>
+        <input type="password" id="m-api-key" placeholder="nan-sk-..." />
+      </label>
+      <div class="m-modal-status" id="m-conn-status">Not tested yet</div>
+      <div class="m-modal-actions">
+        <button type="button" class="m-btn-ghost" id="m-test-btn">Test Connection</button>
+        <button type="button" class="m-btn-primary" id="m-save-settings-btn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>

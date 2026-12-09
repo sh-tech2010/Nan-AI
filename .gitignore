@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.log
+ai/pytorch/.pt/
+ai/pytorch/checkpoints/nan_api_key.json
+ai/pytorch/checkpoints/*.pt
+ai/pytorch/outputs/
+ai/bin/cloudflared.exe
+ai/android-app/.gradle/
+ai/android-app/app/build/
+ai/android-app/local.properties
+*.rar
+*.ckpt
+*.safetensors
+ai/pytorch/models/
+ai/websters-dictionary.js
+ai/wordnet-dictionary.js

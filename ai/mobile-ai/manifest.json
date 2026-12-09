@@ -1,0 +1,19 @@
+{
+  "name": "Nan AI Mobile",
+  "short_name": "Nan AI",
+  "description": "Mobile client for your Nan AI API & Cloudflare Tunnel",
+  "start_url": "/mobile-ai/",
+  "scope": "/mobile-ai/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

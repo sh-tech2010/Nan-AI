@@ -1,0 +1,40 @@
+name: Build Nan AI Mobile APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ai/android-app/**'
+      - 'ai/mobile-ai/**'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Sync mobile-ai assets
+        run: |
+          mkdir -p ai/android-app/app/src/main/assets/www
+          cp ai/mobile-ai/index.html ai/mobile-ai/styles.css ai/mobile-ai/app.js ai/mobile-ai/icon.svg ai/android-app/app/src/main/assets/www/
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: ai/android-app
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload NanAI-Mobile.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: NanAI-Mobile-APK
+          path: ai/android-app/app/build/outputs/apk/debug/app-debug.apk

@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nan AI — Neural Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=100" />
+</head>
+<body>
+  <script>
+    (function () {
+      var h = window.location.hostname;
+      var local = window.location.protocol === 'file:' || h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '';
+      if (!local || /[?&](?:shared|guest|chat)=1\b/i.test(window.location.search || '')) {
+        document.body.classList.add('shared-chat-only');
+      }
+    })();
+  </script>
+  <div class="app-shell">
+    <!-- Left Sidebar: New Chat, Chat History & Studios -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-orb" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2.5L14.6 9.4L21.5 12L14.6 14.6L12 21.5L9.4 14.6L2.5 12L9.4 9.4L12 2.5Z" fill="url(#nanLogoGrad)"/>
+            <circle cx="12" cy="12" r="2.2" fill="#090d14"/>
+            <defs>
+              <linearGradient id="nanLogoGrad" x1="2.5" y1="2.5" x2="21.5" y2="21.5" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#6ee7b7"/>
+                <stop offset="0.55" stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#a78bfa"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1>Nan AI</h1>
+        </div>
+      </div>
+
+      <button class="new-chat-btn" id="new-chat-btn" type="button">+ New chat</button>
+
+      <div class="chat-history-section">
+        <div class="chat-history-label">Recent Chats</div>
+        <ul class="chat-history-list" id="chat-history-list">
+          <li class="chat-history-empty">No saved chats yet</li>
+        </ul>
+      </div>
+
+      <!-- Navigation Menu (Compact 2-column Studio Grid) -->
+      <nav class="nav-menu nav-tile-grid" aria-label="AI Workspace Menu">
+        <button class="nav-btn active" data-view="chat-view" type="button">
+          <span>💬</span> Chat
+        </button>
+        <button class="nav-btn" data-view="faceswap-view" type="button">
+          <span>🎭</span> Face Swap
+        </button>
+        <button class="nav-btn" data-view="enhance-view" type="button">
+          <span>✨</span> Enhance
+        </button>
+        <button class="nav-btn" data-view="watermark-view" type="button">
+          <span>🏷️</span> Nan Tag
+        </button>
+        <button class="nav-btn" data-view="pytorch-view" type="button">
+          <span>🔥</span> Server
+          <span class="nav-pill" id="nav-pytorch-status">Off</span>
+        </button>
+        <button class="nav-btn" data-view="train-view" type="button">
+          <span>🧠</span> Train
+          <span class="nav-pill" id="nav-pair-count">0</span>
+        </button>
+        <button class="nav-btn" data-view="vision-view" type="button">
+          <span>✏️</span> Vision
+          <span class="nav-pill" id="nav-vision-count">69</span>
+        </button>
+        <button class="nav-btn" data-view="schema-view" type="button">
+          <span>🕸️</span> Schema
+        </button>
+        <button class="nav-btn" data-view="telemetry-view" type="button">
+          <span>📈</span> Lab
+        </button>
+      </nav>
+
+      <details class="sidebar-memory-details">
+        <summary>Memory &amp; Stats</summary>
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Short-Term</h2>
+            <span class="badge" id="turn-count">0 turns</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-card">
+              <span class="stat-label">Last (<code>ans</code>)</span>
+              <span class="stat-value" id="last-result">—</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Intent</span>
+              <span class="stat-value" id="last-intent">idle</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel memory-panel">
+          <div class="panel-header">
+            <h2>Long-Term</h2>
+            <button class="btn-ghost" id="clear-memory-btn" title="Clear all stored memories" type="button">Clear</button>
+          </div>
+          <form class="quick-memory-form" id="quick-memory-form">
+            <input type="text" id="mem-key" placeholder="Key (e.g. name)" required />
+            <input type="text" id="mem-val" placeholder="Value (e.g. Sajal)" required />
+            <button type="submit" class="btn-small">Save</button>
+          </form>
+          <ul class="memory-list" id="memory-list">
+            <li class="empty-state">No memories saved yet.</li>
+          </ul>
+        </section>
+      </details>
+
+      <div class="sidebar-footer">
+        <span class="sidebar-footer-hint">Local &amp; GPU AI</span>
+        <button type="button" class="btn-ghost sidebar-trash-btn" id="clear-chat-btn" title="Clear all chat history">🗑️</button>
+      </div>
+    </aside>
+
+    <!-- View 1: Main Chat Workspace -->
+    <main class="main-view active" id="chat-view">
+      <header class="chat-header top-minimal-bar">
+        <div class="top-left-bar">
+          <button type="button" class="btn-ghost icon-toggle-btn" id="sidebar-toggle-btn" title="Toggle sidebar">☰</button>
+          <div class="floating-sys-usage" id="floating-sys-usage" title="Live CPU & RAM usage">
+            <div class="sys-metric">
+              <span class="sys-label">CPU</span>
+              <span class="sys-track"><span class="sys-fill sys-cpu" id="sys-cpu-bar" style="width:0%"></span></span>
+              <span class="sys-val" id="sys-cpu-pct">--%</span>
+            </div>
+            <span class="sys-sep"></span>
+            <div class="sys-metric">
+              <span class="sys-label">RAM</span>
+              <span class="sys-track"><span class="sys-fill sys-ram" id="sys-ram-bar" style="width:0%"></span></span>
+              <span class="sys-val" id="sys-ram-pct">--%</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <label class="toggle-trace">
+            <input type="checkbox" id="voice-reply-toggle" />
+            <span>🔊 Voice</span>
+          </label>
+          <select id="voice-select" class="voice-select" title="Choose Nan AI voice"></select>
+          <label class="toggle-trace">
+            <input type="checkbox" id="show-trace-toggle" />
+            <span>Trace</span>
+          </label>
+          <span class="badge status-pill-top" id="nan-ai-status">Nan AI: Local Core</span>
+        </div>
+      </header>
+
+      <div class="chat-scroll-stage">
+        <!-- Empty State Hero (shown on New Chat) -->
+        <div class="chat-welcome-hero" id="chat-welcome-hero">
+          <div class="hero-kicker-badge" id="ai-orb">
+            <span class="hero-kicker-dot">◈</span>
+            <span>NAN AI NEURAL STUDIO</span>
+            <span class="orb-state" id="ai-orb-state" hidden>ONLINE</span>
+          </div>
+          <h2 class="hero-hello">What are we creating today?</h2>
+          <p class="hero-sub">Chat naturally, generate HD images, swap faces, or solve problems locally.</p>
+          <div class="hero-cards-grid" aria-label="Starter prompts">
+            <button class="chip hero-card" data-prompt="generate image of a futuristic neon city in rain" type="button">
+              <span class="hero-card-ico ico-blue">🎨</span>
+              <span>Generate a neon rain city image</span>
+            </button>
+            <button class="chip hero-card" data-prompt="Explain quantum computing in simple terms" type="button">
+              <span class="hero-card-ico ico-purple">💡</span>
+              <span>Explain quantum computing in simple terms</span>
+            </button>
+            <button class="chip hero-card" data-prompt="Write a Python function to find prime numbers" type="button">
+              <span class="hero-card-ico ico-green">&lt;/&gt;</span>
+              <span>Write a Python prime number function</span>
+            </button>
+            <button class="chip hero-card" data-prompt="15% of 240 + 12" type="button">
+              <span class="hero-card-ico ico-amber">∑</span>
+              <span>Solve 15% of 240 + 12 step by step</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="messages" id="messages" aria-live="polite"></section>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="chat-image-preview" id="chat-image-preview" hidden>
+          <img id="chat-image-thumb" alt="Selected picture preview" />
+          <div class="chat-image-meta">
+            <strong id="chat-image-name">image.png</strong>
+            <span id="chat-image-info">Ready to generate or edit</span>
+          </div>
+          <button type="button" class="btn-secondary" id="chat-image-clear" title="Remove picture">×</button>
+        </div>
+
+        <form class="composer floating-composer" id="chat-form">
+          <div class="composer-top-row">
+            <span class="composer-model-pill">◈ Nan AI • Emerald Engine</span>
+            <select id="composer-llm-model" class="composer-model-select" title="Select chat model">
+              <option value="gemma2-2b-local:latest">nan2-2b-local</option>
+              <option value="nan-1.7-local:latest">nan-1.7-local</option>
+              <option value="nan-0.6-local:latest">nan-0.6-local</option>
+              <option value="pytorch-local">Nan AI PyTorch LLM</option>
+            </select>
+          </div>
+          <div class="composer-input-row">
+            <input type="file" id="chat-image-input" accept="image/*" hidden />
+            <input
+              type="text"
+              id="chat-input"
+              placeholder="Message Nan AI, describe an image, or attach a photo..."
+              autocomplete="off"
+            />
+            <button type="button" class="composer-icon-btn" id="chat-image-btn" title="Attach image" aria-label="Attach image">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+              </svg>
+            </button>
+            <button type="button" class="composer-icon-btn" id="voice-mic-btn" title="Speak">🎤</button>
+            <button type="submit" class="composer-send-circle" id="chat-send-btn" title="Send" aria-label="Send">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19V5"/>
+                <path d="M5 12l7-7 7 7"/>
+              </svg>
+            </button>
+          </div>
+        </form>
+        <div class="composer-footnote">Responses are generated locally or via your connected GPU. May contain inaccuracies.</div>
+      </div>
+    </main>
+
+    <!-- View 2: Train AI Menu -->
+    <main class="main-view" id="train-view">
+      <header class="chat-header">
+        <div>
+          <h2>Train AI — Language &amp; Conversation Studio</h2>
+          <p>Teach Nan AI English phrases, vocabulary meanings, and conversational text.</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn-secondary" id="export-training-btn" type="button">Export JSON</button>
+          <label class="btn-secondary file-label">
+            Import JSON
+            <input type="file" id="import-training-input" accept="application/json" hidden />
+          </label>
+          <button class="btn-ghost" id="reset-training-btn" type="button">Reset</button>
+        </div>
+      </header>
+
+      <div class="train-scroll">
+        <!-- Training Stats & Starter Packs -->
+        <section class="train-top-row">
+          <div class="train-stats">
+            <div class="stat-card">
+              <span class="stat-label">Trained Phrases</span>
+              <span class="stat-value" id="stat-pairs">0</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Vocabulary Words</span>
+              <span class="stat-value" id="stat-words">0</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Corpus Sentences</span>
+              <span class="stat-value" id="stat-corpus">0</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">LLM Parameters</span>
+              <span class="stat-value" id="stat-llm-params">0</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">LLM Loss</span>
+              <span class="stat-value" id="stat-llm-loss">—</span>
+            </div>
+          </div>
+
+          <div class="starter-packs">
+            <span class="pack-label">Quick English Packs:</span>
+            <button class="chip" id="pack-casual" type="button">+ Casual Chat Pack</button>
+            <button class="chip" id="pack-tech" type="button">+ Tech &amp; Coding Pack</button>
+          </div>
+        </section>
+
+        <div class="train-grid">
+          <!-- Card 1: Teach Conversation Pairs -->
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>1. Teach Conversation (Q&amp;A)</h3>
+              <span class="hint">Use <code>{name}</code> for user's name</span>
+            </div>
+            <form class="train-form" id="teach-pair-form">
+              <input type="text" id="pair-pattern" placeholder="When I say... (e.g. how is your day)" required />
+              <input type="text" id="pair-response" placeholder="AI replies... (e.g. Doing great, {name}!)" required />
+              <button type="submit" class="btn-primary">Teach Phrase</button>
+            </form>
+            <input type="search" class="search-input" id="pair-search" placeholder="Search trained phrases..." />
+            <ul class="trained-list" id="trained-pairs-list"></ul>
+          </section>
+
+          <!-- Card 2: Teach Vocabulary -->
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>2. Teach Vocabulary &amp; Meanings</h3>
+              <span class="hint">Ask: <code>what does X mean?</code></span>
+            </div>
+            <form class="train-form" id="teach-word-form">
+              <div class="two-col">
+                <input type="text" id="vocab-word" placeholder="Word (e.g. serendipity)" required />
+                <input type="text" id="vocab-lang" placeholder="Language (e.g. English)" />
+              </div>
+              <input type="text" id="vocab-meaning" placeholder="Meaning (e.g. happy accident)" required />
+              <button type="submit" class="btn-primary">Save Word</button>
+            </form>
+            <ul class="trained-list" id="trained-vocab-list"></ul>
+          </section>
+        </div>
+
+        <!-- Card 3: Free-form Language Corpus Trainer -->
+        <section class="train-card">
+          <div class="panel-header">
+            <h3>3. Train Language Style (Corpus Learner)</h3>
+            <span class="hint" id="corpus-feedback">Paste sentences or dialogues in any language</span>
+          </div>
+          <form class="corpus-form" id="train-corpus-form">
+            <textarea
+              id="corpus-input"
+              rows="4"
+              placeholder="Paste sample sentences or conversations here. Nova learns word transitions to generate natural replies when no exact Q&amp;A matches..."
+              required
+            ></textarea>
+            <div class="corpus-actions">
+              <select id="llm-epochs-select" title="Training epochs">
+                <option value="10">10 Epochs</option>
+                <option value="25" selected>25 Epochs</option>
+                <option value="50">50 Epochs</option>
+              </select>
+              <button type="button" class="btn-secondary" id="train-llm-btn">Train Transformer LLM</button>
+              <button type="submit" class="btn-primary">Train on Text</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <!-- View 3: Vision Trainer (Shapes, Letters A-Z/a-z & Numbers 0-9) -->
+    <main class="main-view" id="vision-view">
+      <header class="chat-header">
+        <div>
+          <h2>Vision Trainer — Shapes, Letters &amp; Numbers</h2>
+          <p>Draw any shape, letter (A–Z, a–z), or number (0–9) to recognize or train Nova.</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn-ghost" id="vision-clear-custom-btn" type="button">Reset Custom</button>
+        </div>
+      </header>
+
+      <div class="train-scroll">
+        <div class="train-stats">
+          <div class="stat-card">
+            <span class="stat-label">Known Classes</span>
+            <span class="stat-value" id="vision-classes-count">69</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Built-in (Shapes + A–Z + 0–9)</span>
+            <span class="stat-value" id="vision-builtin-count">69</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Custom Trained</span>
+            <span class="stat-value" id="vision-custom-count">0</span>
+          </div>
+        </div>
+
+        <div class="train-grid">
+          <section class="train-card vision-pad-card">
+            <div class="panel-header">
+              <h3>1. Drawing Pad</h3>
+              <span class="hint">Draw with mouse or touch</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="vision-canvas" width="240" height="240"></canvas>
+            </div>
+            <div class="vision-pad-actions">
+              <button class="btn-secondary" id="vision-clear-btn" type="button">Clear</button>
+              <button class="btn-primary" id="vision-predict-btn" type="button">Recognize</button>
+            </div>
+            <div class="vision-result" id="vision-result">
+              Draw a shape, letter, or number and click <strong>Recognize</strong>.
+            </div>
+          </section>
+
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>2. Train Custom Shape / Character</h3>
+              <span class="hint">Teach Nova your own handwriting</span>
+            </div>
+            <form class="train-form" id="vision-train-form">
+              <input type="text" id="vision-label-input" placeholder="Label (e.g. A, 7, Heart, Star)" required />
+              <select id="vision-category-select">
+                <option value="Shape">Shape</option>
+                <option value="Letter">Letter</option>
+                <option value="Number">Number</option>
+                <option value="Custom">Custom Symbol</option>
+              </select>
+              <button type="submit" class="btn-primary">Train Drawing</button>
+            </form>
+            <div class="panel-header">
+              <h3>Your Trained Samples</h3>
+            </div>
+            <ul class="trained-list" id="vision-samples-list">
+              <li class="empty-state">No custom drawings trained yet.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- View 4: Architecture & File Map (Treemap) -->
+    <main class="main-view" id="schema-view">
+      <header class="view-header">
+        <div>
+          <h2>Architecture &amp; File Map — How Nan AI Actually Works</h2>
+          <p>Interactive map of every active folder and file in Nan AI. Click or hover any file to see what it does, and run prompts to watch live file routing.</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="badge" id="arch-active-route">Route: ready</span>
+        </div>
+      </header>
+
+      <section class="train-card arch-inspector" id="arch-inspector">
+        <div class="arch-insp-top">
+          <div>
+            <code id="arch-insp-path">ai/brain.js</code>
+            <strong id="arch-insp-role" style="margin-left:8px;">Central Intent Router &amp; Brain</strong>
+          </div>
+          <span class="hint" id="arch-insp-group">ai/ Core</span>
+        </div>
+        <p id="arch-insp-desc" style="margin:8px 0 0;color:#cbd5e1;font-size:0.86rem;line-height:1.5;">
+          Routes every user message: math, memory, dictionary, picture analysis, image generation/editing, or Ollama nan2-2b-local.
+        </p>
+      </section>
+
+      <section class="train-card arch-treemap-card">
+        <div class="arch-root-label">nan-ai/</div>
+        <div class="arch-treemap" id="arch-treemap"></div>
+      </section>
+    </main>
+
+    <!-- View 5: Neural Lab & Track Record -->
+    <main class="main-view" id="telemetry-view">
+      <header class="chat-header">
+        <div>
+          <h2>Neural Lab &amp; Track Record</h2>
+          <p>Live neural activation graph, training loss curve, hyperparameters, and interaction history.</p>
+        </div>
+      </header>
+
+      <div class="train-scroll">
+        <!-- Neural Network Graph + Live Training Curve & Controls -->
+        <div class="train-grid">
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>1. Neural Network Activation Graph</h3>
+              <span class="hint" id="schema-nn-active">Active: idle</span>
+            </div>
+            <div class="nn-pattern-bar" id="nn-pattern-bar" role="group" aria-label="Point Pattern">
+              <button type="button" class="nn-pattern-btn active" data-pattern="cascade">Cascade</button>
+              <button type="button" class="nn-pattern-btn" data-pattern="spotlight">Spotlight</button>
+              <button type="button" class="nn-pattern-btn" data-pattern="wave">Wave</button>
+              <button type="button" class="nn-pattern-btn" data-pattern="radial">Radial</button>
+              <button type="button" class="nn-pattern-btn" data-pattern="diamond">Diamond</button>
+              <button type="button" class="nn-pattern-btn" data-pattern="schema">Schema Pulse</button>
+            </div>
+            <svg id="schema-nn-svg" class="schema-nn-svg" viewBox="0 0 520 280" aria-label="Neural Network Graph"></svg>
+          </section>
+
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>2. Training Curve &amp; Controls</h3>
+              <span class="hint" id="schema-curve-label">Training Curve (0 epochs)</span>
+            </div>
+            <canvas id="schema-loss-chart" width="420" height="120"></canvas>
+            <div class="slider-group">
+              <label>
+                <span>Epochs (<strong id="val-epochs">15</strong>)</span>
+                <input type="range" id="ctrl-epochs" min="1" max="80" value="15" />
+              </label>
+              <label>
+                <span>Learning Rate (<strong id="val-lr">0.120</strong>)</span>
+                <input type="range" id="ctrl-lr" min="0.01" max="0.30" step="0.01" value="0.12" />
+              </label>
+              <label>
+                <span>Brain Creativity / Temperature (<strong id="val-temp">0.35</strong>)</span>
+                <input type="range" id="ctrl-temp" min="0.10" max="1.20" step="0.05" value="0.35" />
+              </label>
+            </div>
+            <button type="button" class="btn-retrain" id="schema-retrain-btn">Retrain Neural Network</button>
+          </section>
+        </div>
+
+        <!-- Track Record / Execution History -->
+        <section class="train-card">
+          <div class="panel-header">
+            <h3>3. Neural Track Record</h3>
+            <button type="button" class="btn-ghost" id="schema-clear-track-btn">Clear Track</button>
+          </div>
+          <ul class="trained-list schema-track-list" id="schema-track-list">
+            <li class="empty-state">No interactions recorded yet. Chat or run a trace above!</li>
+          </ul>
+        </section>
+      </div>
+    </main>
+
+    <!-- Backend Server & Parameters View -->
+    <main class="main-view" id="pytorch-view">
+      <header class="chat-header">
+        <div>
+          <h2>Backend Server &amp; Model Parameters</h2>
+          <p>Start/stop the local Backend server (<code>127.0.0.1:8001</code>) and inspect all live tensor parameters.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn-retrain" id="pt-start-btn" style="padding:8px 14px;">▶ Start Backend Server</button>
+          <button type="button" class="btn-secondary" id="pt-stop-btn">■ Stop Server</button>
+          <button type="button" class="btn-primary" id="pt-tunnel-start-btn" style="padding:8px 14px;">🌐 Start Tunnel</button>
+          <button type="button" class="btn-secondary" id="pt-tunnel-stop-btn" hidden>■ Stop Tunnel</button>
+          <button type="button" class="btn-secondary" id="pt-refresh-btn">↻ Refresh</button>
+          <button type="button" class="btn-ghost" id="pt-copy-cmd-btn">Copy Launch Cmd</button>
+        </div>
+      </header>
+
+      <div class="train-scroll">
+        <div class="pt-status-banner" id="pt-control-msg">
+          Checking Backend server status... Start with <code>py -3.13 ai/start_nan_ai.py</code> for one-click Start/Stop from this menu, or run <code>py -3.13 ai/pytorch/server.py</code> directly.
+        </div>
+        <div class="pt-status-banner" id="pt-tunnel-banner" style="margin-top:8px;" hidden>
+          <span>Public Share Tunnel: </span>
+          <a id="pt-tunnel-url" href="#" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:600;word-break:break-all;">—</a>
+          <button type="button" class="btn-ghost" id="pt-tunnel-copy-btn" style="margin-left:10px;padding:4px 10px;">Copy Link</button>
+        </div>
+        <div class="faceswap-video-bar" id="pt-remote-bar" style="margin-top:8px;">
+          <label for="pt-remote-url">🚀 Kaggle / Remote GPU URL:</label>
+          <input type="url" id="pt-remote-url" class="faceswap-select" style="flex:1;min-width:220px;" placeholder="https://xxxx.trycloudflare.com (leave empty for local PC)" />
+          <button type="button" class="btn-primary" id="pt-remote-connect-btn" style="padding:6px 12px;">Connect GPU</button>
+          <button type="button" class="btn-secondary" id="pt-remote-reset-btn" style="padding:6px 10px;">Use Local</button>
+          <button type="button" class="btn-ghost" id="pt-copy-kaggle-btn" style="padding:6px 10px;">Copy Kaggle Script</button>
+        </div>
+
+        <div class="train-stats">
+          <div class="stat-card">
+            <span class="stat-label">Server Status</span>
+            <span class="stat-value" id="pt-stat-status">OFFLINE</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Backend / Device</span>
+            <span class="stat-value" id="pt-stat-device">—</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Total Backend Params</span>
+            <span class="stat-value" id="pt-stat-total-params">—</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">LLM Loss • Steps</span>
+            <span class="stat-value" id="pt-stat-llm-loss">—</span>
+          </div>
+        </div>
+
+        <div class="train-grid">
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>1. Backend Transformer LLM</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <select id="chat-llm-model" class="faceswap-select" title="Select chat model">
+                  <option value="gemma2-2b-local:latest">nan2-2b-local</option>
+                  <option value="pytorch-local">Nan AI PyTorch LLM</option>
+                </select>
+                <button type="button" class="btn-ghost" id="pt-train-llm-btn">Train +10 Epochs</button>
+              </div>
+            </div>
+            <ul class="pt-spec-list" id="pt-llm-specs">
+              <li><span>Status</span><strong>Waiting for server...</strong></li>
+            </ul>
+          </section>
+
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>2. Backend Neural Image Generator</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <select id="pt-diffusers-model" class="faceswap-select" title="Choose Diffusers model">
+                  <option value="stabilityai/sd-turbo" selected>nanimg-4 (Fast • 4 steps)</option>
+                  <option value="SimianLuo/LCM_Dreamshaper_v7">nandreamv7 (Fast + Quality • 6 steps)</option>
+                  <option value="Lykon/dreamshaper-8">nandream8 (High Quality • 16 steps)</option>
+                  <option value="SG161222/Realistic_Vision_V5.1_noVAE">nanrealv5.1 (Photorealistic • 16 steps)</option>
+                  <option value="emilianJR/epiCRealism">nanepic2 (Photorealistic • 16 steps)</option>
+                  <option value="Lykon/AnyLoRA">nanloRa (Anime / Illustrated • 16 steps)</option>
+                  <option value="hakurei/waifu-diffusion">nanwaifu (Anime • 16 steps)</option>
+                  <option value="eimiss/EimisAnimeDiffusion_1.0v">naneimis (Anime • 20 steps)</option>
+                  <option value="dreamlike-art/dreamlike-anime-1.0">nandreamanime (Anime • 20 steps)</option>
+                  <option value="Ojimi/anime-kawai-diffusion">nankawai (Anime • 20 steps)</option>
+                  <option value="stable-diffusion-v1-5/stable-diffusion-v1-5">nanstable1.5 (General • 16 steps)</option>
+                </select>
+                <select id="pt-image-restriction" class="faceswap-select" title="18+ / NSFW Image Restriction">
+                  <option value="restricted" selected>Restriction: No 18+ / NSFW</option>
+                  <option value="unrestricted">Restriction: Off (Unrestricted)</option>
+                </select>
+                <button type="button" class="btn-ghost" id="pt-load-diffusers-btn">Load Diffusers</button>
+                <button type="button" class="btn-ghost" id="pt-train-img-btn">Train +16 Epochs</button>
+              </div>
+            </div>
+            <ul class="pt-spec-list" id="pt-img-specs">
+              <li><span>Status</span><strong>Waiting for server...</strong></li>
+            </ul>
+            <div class="pt-diffusers-box" id="pt-diffusers-box">
+              <div class="pt-diffusers-head">
+                <span id="pt-diffusers-stage">Diffusers: Idle</span>
+                <strong id="pt-diffusers-pct">0%</strong>
+              </div>
+              <div class="pt-progress-track">
+                <div class="pt-progress-fill" id="pt-diffusers-fill" style="width: 0%;"></div>
+              </div>
+              <div class="pt-diffusers-meta" id="pt-diffusers-meta">Model: stabilityai/sd-turbo • Cache: 0 MB</div>
+            </div>
+          </section>
+
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>3. Backend Vision CNN</h3>
+              <span class="hint">Conv2d (16 → 32)</span>
+            </div>
+            <ul class="pt-spec-list" id="pt-vision-specs">
+              <li><span>Status</span><strong>Waiting for server...</strong></li>
+            </ul>
+          </section>
+
+          <section class="train-card">
+            <div class="panel-header">
+              <h3>4. Backend McCauley Neural Schema</h3>
+              <span class="hint">Eq. 9.1 Gain &amp; RL</span>
+            </div>
+            <ul class="pt-spec-list" id="pt-schema-specs">
+              <li><span>Status</span><strong>Waiting for server...</strong></li>
+            </ul>
+          </section>
+
+          <section class="train-card" style="grid-column: 1 / -1;">
+            <div class="panel-header">
+              <h3>5. Nan AI Developer API (OpenAI-Compatible)</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn-ghost" id="pt-api-copy-url-btn">Copy Base URL</button>
+                <button type="button" class="btn-ghost" id="pt-api-copy-key-btn">Copy API Key</button>
+                <button type="button" class="btn-ghost" id="pt-api-regen-key-btn">↻ Regenerate Key</button>
+                <button type="button" class="btn-primary" id="pt-api-curl-btn">Copy curl Example</button>
+              </div>
+            </div>
+            <ul class="pt-spec-list">
+              <li>
+                <span>API Base URL</span>
+                <strong id="pt-api-base-url">http://127.0.0.1:8001/v1</strong>
+              </li>
+              <li>
+                <span>Your API Key</span>
+                <strong id="pt-api-key-val" style="font-family:ui-monospace,monospace;">Start server to view key</strong>
+              </li>
+              <li>
+                <span>Endpoints</span>
+                <strong><code>/v1/chat/completions</code> • <code>/v1/images/generations</code> • <code>/v1/models</code></strong>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- Face Swap Studio View -->
+    <main class="main-view" id="faceswap-view">
+      <header class="chat-header">
+        <div>
+          <h2>🎭 Face Swap Studio</h2>
+          <p>Give your <strong>Source Face</strong> in Box 1 and the <strong>Target Image</strong> in Box 2 — swaps directly while preserving the source face identity.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn-primary" id="fs-swap-btn">🎭 Swap Face</button>
+          <button type="button" class="btn-ghost" id="fs-clear-btn">Clear</button>
+        </div>
+      </header>
+
+      <div class="train-scroll">
+        <div class="pt-status-banner" id="fs-status">
+          Upload a Source Face and a Target Image or Video below, then click <strong>Swap Face</strong>. (Requires Backend Server online.)
+        </div>
+
+        <div class="faceswap-video-bar" id="fs-video-bar" hidden>
+          <label for="fs-video-limit">Video Length:</label>
+          <select id="fs-video-limit" class="faceswap-select">
+            <option value="8">8 sec (Fast)</option>
+            <option value="15">15 sec</option>
+            <option value="30" selected>30 sec</option>
+            <option value="60">1 min</option>
+            <option value="120">2 min</option>
+            <option value="0">Full Video (All Frames)</option>
+          </select>
+          <label for="fs-video-mode">Mode:</label>
+          <select id="fs-video-mode" class="faceswap-select">
+            <option value="fast" selected>Fast (Detection Only)</option>
+            <option value="hq">High Quality (GFPGAN 1.4 Face Restore)</option>
+            <option value="full">Full Models (All 5 Modules)</option>
+          </select>
+          <span class="faceswap-est" id="fs-est-time">Select a target video to estimate time.</span>
+        </div>
+
+        <div class="faceswap-progress-wrap" id="fs-progress-wrap" hidden>
+          <div class="faceswap-progress-head">
+            <span id="fs-progress-stage">Preparing...</span>
+            <strong id="fs-progress-pct">0%</strong>
+          </div>
+          <div class="faceswap-progress-track">
+            <div class="faceswap-progress-fill" id="fs-progress-bar"></div>
+          </div>
+        </div>
+
+        <div class="faceswap-grid">
+          <section class="train-card faceswap-box" id="fs-source-drop" tabindex="0">
+            <div class="panel-header">
+              <h3>1. Source Face (Keep This Face)</h3>
+              <span class="hint" id="fs-source-info">No image</span>
+            </div>
+            <input type="file" id="fs-source-input" accept="image/*" hidden />
+            <div class="faceswap-dropzone">
+              <img id="fs-source-preview" alt="Source face preview" hidden />
+              <div class="faceswap-placeholder" id="fs-source-placeholder">
+                <span style="font-size:28px;">🙂</span>
+                <span>Click or drop Source Face here</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="train-card faceswap-box" id="fs-target-drop" tabindex="0">
+            <div class="panel-header">
+              <h3>2. Target Image or Video (Swap Onto This)</h3>
+              <span class="hint" id="fs-target-info">No image/video</span>
+            </div>
+            <input type="file" id="fs-target-input" accept="image/*,video/*" hidden />
+            <div class="faceswap-dropzone">
+              <img id="fs-target-preview" alt="Target image preview" hidden />
+              <video id="fs-target-video-preview" controls muted playsinline hidden></video>
+              <div class="faceswap-placeholder" id="fs-target-placeholder">
+                <span style="font-size:28px;">🖼️🎬</span>
+                <span>Click or drop Target Image or Video here</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="train-card faceswap-result-card" id="fs-result-card" hidden>
+          <div class="panel-header">
+            <h3>Swapped Result</h3>
+            <a id="fs-download-link" class="msg-speak-btn" style="text-decoration:none;" download="nan-ai-faceswap.png">⬇ Download PNG</a>
+          </div>
+          <div class="faceswap-result-wrap">
+            <img id="fs-result-img" alt="Face swap result" hidden />
+            <video id="fs-result-video" controls autoplay loop playsinline hidden></video>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Nan AI Tag / Watermark Studio View -->
+    <main class="main-view" id="watermark-view">
+      <header class="chat-header">
+        <div>
+          <h2>🏷️ Nan AI Tag Studio</h2>
+          <p>Upload any image or video and stamp the official <strong>Nan AI</strong> watermark tag onto it.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn-primary" id="wm-apply-btn">🏷️ Add Nan AI Tag</button>
+          <button type="button" class="btn-ghost" id="wm-clear-btn">Clear</button>
+        </div>
+      </header>
+
+      <div class="train-scroll">
+        <div class="pt-status-banner" id="wm-status">
+          Upload any image or video below, then click <strong>Add Nan AI Tag</strong>.
+        </div>
+
+        <section class="train-card faceswap-box" id="wm-drop" tabindex="0" style="margin-top:14px;">
+          <div class="panel-header">
+            <h3>Upload Image or Video</h3>
+            <span class="hint" id="wm-info">No file selected</span>
+          </div>
+          <input type="file" id="wm-input" accept="image/*,video/*" hidden />
+          <div class="faceswap-dropzone">
+            <img id="wm-preview-img" alt="Uploaded image preview" hidden />
+            <video id="wm-preview-vid" controls muted playsinline hidden></video>
+            <div class="faceswap-placeholder" id="wm-placeholder">
+              <span style="font-size:30px;">🏷️🖼️🎬</span>
+              <span>Click or drop any Image or Video here</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="train-card faceswap-result-card" id="wm-result-card" hidden>
+          <div class="panel-header">
+            <h3>Tagged Output (Nan AI)</h3>
+            <a id="wm-download-link" class="msg-speak-btn" style="text-decoration:none;" download="nan-ai-tagged.png">⬇ Download PNG</a>
+          </div>
+          <div class="faceswap-result-wrap">
+            <img id="wm-result-img" alt="Tagged image output" hidden />
+            <video id="wm-result-vid" controls autoplay loop playsinline hidden></video>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Image Enhancer Studio View -->
+    <main class="main-view" id="enhance-view">
+      <header class="chat-header">
+        <div>
+          <h2>✨ Image Enhancer Studio</h2>
+          <p>Upload any image to enhance faces (<strong>GFPGAN 1.4</strong>) and upscale full-picture detail 2× (<strong>Real-ESRGAN</strong>) without altering content.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn-primary" id="enh-apply-btn">✨ Enhance Image</button>
+          <button type="button" class="btn-ghost" id="enh-clear-btn">Clear</button>
+        </div>
+      </header>
+
+      <div class="train-scroll">
+        <div class="pt-status-banner" id="enh-status">
+          Upload an image below, then click <strong>Enhance Image</strong>. (Requires Backend Server online.)
+        </div>
+
+        <section class="train-card faceswap-box" id="enh-drop" tabindex="0" style="margin-top:14px;">
+          <div class="panel-header">
+            <h3>Upload Image</h3>
+            <span class="hint" id="enh-info">No image selected</span>
+          </div>
+          <input type="file" id="enh-input" accept="image/*" hidden />
+          <div class="faceswap-dropzone">
+            <img id="enh-preview-img" alt="Uploaded image preview" hidden />
+            <div class="faceswap-placeholder" id="enh-placeholder">
+              <span style="font-size:30px;">✨🖼️</span>
+              <span>Click or drop any Image here</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="train-card faceswap-result-card" id="enh-result-card" hidden>
+          <div class="panel-header">
+            <h3>Enhanced Output (2×)</h3>
+            <a id="enh-download-link" class="msg-speak-btn" style="text-decoration:none;" download="nan-ai-enhanced.png">⬇ Download PNG</a>
+          </div>
+          <div class="faceswap-result-wrap">
+            <img id="enh-result-img" alt="Enhanced image output" hidden />
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="img-lightbox" id="img-lightbox" hidden role="dialog" aria-modal="true" aria-label="Fullscreen image preview">
+    <div class="img-lightbox-bar">
+      <span class="img-lightbox-caption" id="img-lightbox-caption">Generated Image</span>
+      <div class="img-lightbox-actions">
+        <a id="img-lightbox-dl" class="btn-ghost" style="text-decoration:none;padding:6px 12px;" download="nan-ai-image.png">⬇ Download</a>
+        <button type="button" id="img-lightbox-close" class="btn-ghost" style="padding:6px 12px;" aria-label="Close fullscreen">✕ Close</button>
+      </div>
+    </div>
+    <img id="img-lightbox-img" class="img-lightbox-img" alt="Fullscreen preview" />
+  </div>
+
+  <script src="calculator.js"></script>
+  <script src="memory.js"></script>
+  <script src="phrases-1000.js?v=2"></script>
+  <script src="language.js?v=2"></script>
+  <script src="websters-dictionary.js"></script>
+  <script src="wordnet-dictionary.js"></script>
+  <script src="dictionary.js"></script>
+  <script src="llm.js?v=18"></script>
+  <script src="neural-schema.js?v=4"></script>
+  <script src="vision.js"></script>
+  <script src="image-reader.js?v=14"></script>
+  <script src="pytorch-bridge.js?v=110"></script>
+  <script src="world-knowledge.js?v=5"></script>
+  <script src="formulas-knowledge.js?v=13"></script>
+  <script src="chapters-knowledge.js?v=7"></script>
+  <script src="brain.js?v=106"></script>
+  <script src="app.js?v=111"></script>
+</body>
+</html>
