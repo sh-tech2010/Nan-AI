@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#09090b"/>
-  <rect x="4" y="4" width="120" height="120" rx="24" fill="none" stroke="#27272a" stroke-width="2"/>
-  <path d="M64 22L74.5 53.5L106 64L74.5 74.5L64 106L53.5 74.5L22 64L53.5 53.5L64 22Z" fill="#10b981"/>
-  <circle cx="64" cy="64" r="9" fill="#09090b"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Nan AI — Vortex Iris</title>
+  <rect width="256" height="256" rx="56" fill="#09090b"/>
+  <rect x="4" y="4" width="248" height="248" rx="52" fill="none" stroke="#27272a" stroke-width="3"/>
+  <path fill="#10b981" d="
+    M 128 38 L 172 82 L 135 101 L 118 82 Z
+    M 218 128 L 174 172 L 155 135 L 174 118 Z
+    M 128 218 L 84 174 L 121 155 L 138 174 Z
+    M 38 128 L 82 84 L 101 121 L 82 138 Z
+  "/>
 </svg>
